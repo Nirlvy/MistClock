@@ -1,0 +1,91 @@
+name: Android
+on:
+  push:
+    branches: [main, 'dev/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Build and run Android 12, 15 and 17 tests
+        run: |
+          bash build.sh app
+          (cd tests && python3 fetch.py)
+          bash tests/run.sh 31
+          bash tests/run.sh 35
+          python3 tests/fetch37.py
+          bash tests/run37.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: MistClock-unsigned
+          path: out/MistClock-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: test
+    if: github.repository == 'Nirlvy/MistClock' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: MistClock-unsigned
+      - name: Verify package identity and ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=MistClock-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$tools/aapt" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
+          unzip -tq "$apk"
+          "$tools/zipalign" -c 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > badging
+          grep -F "package: name='com.nirlvy.mistclock' versionCode='13' versionName='1.0.0'" badging
+          if grep -q 'application-debuggable' badging; then exit 1; fi
+      - name: Sign and verify
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.MISTCLOCK_KEYSTORE }}
+          STORE_PASS: ${{ secrets.MISTCLOCK_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=MistClock-1.0.0.apk
+          printf '%s' "$KEYSTORE" | tr -d '\r\n' | base64 -d > "$key"
+          unset KEYSTORE
+          export STORE_PASS="${STORE_PASS%$'\r'}"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias mistclock --ks-pass env:STORE_PASS --v4-signing-enabled false --out "$apk" MistClock-unsigned.apk
+          unset STORE_PASS
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > verification
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 62e8e0b63b9dfb54e247dc41a1e817d9795c9c103d8feea1346ddac06b092b61' verification
+          "$tools/zipalign" -c 4 "$apk"
+          unzip -tq "$apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: MistClock-release
+          path: MistClock-1.0.0.apk
+          if-no-files-found: error
+          retention-days: 14

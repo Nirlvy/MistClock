@@ -1,0 +1,175 @@
+package com.nirlvy.mistclock;
+
+import android.content.*;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.widget.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** One explicit user action creates one new public download. No background component. */
+final class ThemePanel {
+  static final int LOG=707;
+  private static final String DEBUG="themeDebug", EVENTS="themeEvents";
+  private static final AtomicBoolean busy=new AtomicBoolean();
+  private final PreviewActivity ui;
+  private final SharedPreferences prefs;
+
+  ThemePanel(PreviewActivity ui) {
+    this.ui=ui;
+    prefs=ui.prefs();
+  }
+
+  void options() {
+    Design d=ui.d.copy();
+    Design alt="none".equals(d.rule)?null:Store.get(ui,d.alt);
+    if(!"none".equals(d.rule)&&alt==null) {ui.toast("请先设置自动换版目标或关闭换版");return;}
+    boolean light=ui.lightPaper();
+    Ui.Sheet s=ui.new Sheet("导出小米主题");
+    ImageView v=ui.add(s.body,new ImageView(ui),Ui.F,132);
+    v.setImageBitmap(ThemeWriter.thumbnail(ui,ThemeWriter.portable(ui,d,light),light,760));
+    ui.note(s.body,"4×2 桌面时钟  ·  预览使用示例天气。背景透明，时间和天气由小米桌面更新。");
+    EditText name=ui.block(s.body,new EditText(ui),6);
+    name.setSingleLine();
+    name.setContentDescription("主题名称");
+    name.setTextSize(16);
+    name.setTextColor(Ui.TEXT);
+    name.setHint("主题名称");
+    name.setText(("雾时 · "+d.name).trim());
+    ui.note(s.body,"保存到 Download。主题内含动态数字和预览图，不包含原图、字体文件或旧版城市。");
+    if(alt!=null) ui.note(s.body,"自动换版目标 · "+alt.name);
+    for(Design active:new Design[]{d,alt}) {
+      if(active==null)continue;
+      boolean app=false, legacy=false;
+      for(Design.Layer l:active.layers) {
+        if(l.hidden)continue;
+        app|="app".equals(l.action);
+        legacy|="alarm".equals(l.type);
+      }
+      if(legacy) {ui.note(s.body,"请先移除旧版闹钟图层，小米主题不支持读取下次闹钟。");s.show();return;}
+      if(app)ui.note(s.body,"指定应用的点击动作会将其包名写入主题，分享前请检查。");
+    }
+    ui.note(s.body,"日期和天气使用系统字形。字色按导出时的预览确定，壁纸填字使用玻璃效果。");
+    s.action("保存 MTZ 到下载目录",()->export(name.getText().toString().trim(),d,alt,light));
+    s.show();
+  }
+
+  private void export(String title,Design d,Design other,boolean light) {
+    if(!busy.compareAndSet(false,true)){ui.toast("正在生成主题");return;}
+    ui.toast("正在生成主题…");
+    Context app=ui.getApplicationContext();
+    ui.task(()->{
+      try {
+        byte[] data=new ThemeWriter(app,light).build(title,d,other);
+        String file=save(app,data);
+        event("导出成功  "+d.layers.size()+" 层  "+data.length+" 字节");
+        return ()->guide(file);
+      } catch(Exception ex) {
+        event("导出失败  "+ex.getClass().getSimpleName());
+        throw ex;
+      } finally { busy.set(false); }
+    });
+  }
+
+  static String save(Context c,byte[] bytes) throws IOException {
+    ContentResolver resolver=c.getContentResolver();
+    String name="Wushi-"+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS",java.util.Locale.ROOT))+".mtz";
+    ContentValues values=new ContentValues();
+    values.put(MediaStore.Downloads.DISPLAY_NAME,name);
+    values.put(MediaStore.Downloads.MIME_TYPE,"application/octet-stream");
+    values.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS);
+    values.put(MediaStore.Downloads.IS_PENDING,1);
+    Uri entry=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+    if(entry==null)throw new IOException("无法创建下载文件");
+    try {
+      try(OutputStream out=resolver.openOutputStream(entry,"w")){
+        if(out==null)throw new IOException("无法写入下载目录");
+        out.write(bytes);
+      }
+      try(android.database.Cursor row=resolver.query(entry,new String[]{MediaStore.Downloads.DISPLAY_NAME},null,null,null)){
+        if(row!=null&&row.moveToFirst())name=row.getString(0);
+      }
+      if(!name.endsWith(".mtz"))throw new IOException("系统未保留 MTZ 扩展名");
+      values.clear();
+      values.put(MediaStore.Downloads.IS_PENDING,0);
+      if(resolver.update(entry,values,null,null)!=1)throw new IOException("无法完成写入");
+      return name;
+    } catch(Exception e) {
+      try {resolver.delete(entry,null,null);} catch(RuntimeException failed){e.addSuppressed(failed);}
+      throw e;
+    }
+  }
+
+  void guide(){guide(null);}
+  private void guide(String file) {
+    Ui.Sheet s=ui.new Sheet(file==null?"添加到小米桌面":"主题已保存");
+    if(file!=null)ui.note(s.body,"Download/"+file);
+    ui.cap(s.body,"1   导入时钟");
+    ui.note(s.body,"主题壁纸 → 我的 → 主题 → 从 SD 卡导入。打开 Download，选择生成的 MTZ 文件。完成后直接返回桌面，无需应用整套主题。");
+    ui.cap(s.body,"2   添加到桌面");
+    ui.note(s.body,"长按空白处 → 小部件 → 全部应用 → 滑到底部 → 安卓小部件。找到「时钟」一行，向左滑到最右边，点主题名称，再点「完成」。");
+    ui.note(s.body,"如果「我的主题」里没有显示，仍可到桌面的时钟列表检查。");
+    s.action("打开主题壁纸",()->{
+      for(String pkg:new String[]{"com.miui.themestore","com.android.thememanager"}){
+        Intent i=ui.getPackageManager().getLaunchIntentForPackage(pkg);
+        if(i!=null)try{ui.startActivity(i);event("已打开主题壁纸");return;}
+        catch(ActivityNotFoundException|SecurityException e){event("无法打开  "+pkg);}
+      }
+      ui.toast("请在小米手机上打开主题壁纸，手动导入下载目录中的 MTZ");
+    });
+    s.show();
+  }
+
+  void debugControls(LinearLayout box) {
+    boolean on=prefs.getBoolean(DEBUG,false);
+    ui.toggle(box,"调试模式",on,v->{setDebug(v);ui.rebuild(true);});
+    if(!on)return;
+    ui.note(box,"只记录本机导出与跳转结果，关闭后清空。");
+    ui.line(box,"监测与运行日志",busy.get()?"正在导出":"空闲",()->{
+      Ui.Sheet s=ui.new Sheet("主题导出诊断");
+      ui.note(s.body,report());
+      s.action("导出诊断记录",()->ui.output(LOG,"text/plain","MistClock-diagnostics.txt"));
+      s.show();
+    });
+  }
+
+  void setDebug(boolean on) {
+    synchronized(ThemePanel.class) {
+      SharedPreferences.Editor e=prefs.edit().putBoolean(DEBUG,on);
+      if(!on)e.remove(EVENTS);
+      e.apply();
+    }
+  }
+
+  void event(String msg) {
+    synchronized(ThemePanel.class) {
+      if(!prefs.getBoolean(DEBUG,false))return;
+      String log=prefs.getString(EVENTS,"")+LocalDateTime.now().withNano(0)+"  "+msg+"\n";
+      if(log.length()>4096)log=log.substring(log.indexOf('\n',log.length()-4096)+1);
+      prefs.edit().putString(EVENTS,log).apply();
+    }
+  }
+
+  String report() {
+    if(!prefs.getBoolean(DEBUG,false))return "";
+    return "雾时 1.0.0  ·  Android API "+android.os.Build.VERSION.SDK_INT+
+        "\nclock_2x4  ·  "+ui.d.layers.size()+" 层\n"+prefs.getString(EVENTS,"尚无导出记录");
+  }
+
+  void saveLog(Uri uri) {
+    String log=report();
+    if(log.isEmpty())return;
+    ui.task(()->{
+      if(!prefs.getBoolean(DEBUG,false))return ()->{};
+      try(OutputStream out=ui.getContentResolver().openOutputStream(uri,"wt")){
+        if(out==null)throw new IOException("无法写入记录");
+        out.write(log.getBytes(StandardCharsets.UTF_8));
+      }
+      return ()->ui.toast("已导出诊断记录");
+    });
+  }
+}

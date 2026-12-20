@@ -1,0 +1,14 @@
+.test-sign/
+out/
+tests/libs/
+*.jks
+*.p12
+*.keystore
+*.apk
+*.idsig
+*.class
+.DS_Store
+*.pfx
+.env
+*.properties
+__pycache__/

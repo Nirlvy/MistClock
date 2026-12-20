@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.nirlvy.mistclock" android:versionCode="13" android:versionName="1.0.0">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35"/>
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <package android:name="com.miui.themestore"/>
+        <package android:name="com.android.thememanager"/>
+    </queries>
+    <application android:label="雾时" android:icon="@drawable/ic_clock"
+        android:allowBackup="false" android:debuggable="false" android:supportsRtl="true"
+        android:theme="@style/PreviewTheme" android:usesCleartextTraffic="false">
+        <activity android:name=".PreviewActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
