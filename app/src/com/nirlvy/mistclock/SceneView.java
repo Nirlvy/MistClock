@@ -15,13 +15,15 @@ final class SceneView extends View {
   float vx = Float.NaN, hy = Float.NaN;
   float sx, sy, distance, angle;
   int mode;
+  private static final int WIDTH=4, HEIGHT=5;
+  private float initialWidth,initialHeight,initialFit;
   boolean changed;
   LinkedHashMap<Layer, Layer> originals = new LinkedHashMap<>();
 
   SceneView(PreviewActivity a) {
     super(a);
     owner = a;
-    setContentDescription("排版画布，拖动元素定位，拖圆点或双指缩放");
+    setContentDescription("排版画布，拖动元素定位，拖右边或底边拉伸，拖圆点或双指缩放");
     setClickable(true);
     setLayerType(LAYER_TYPE_SOFTWARE, null);
   }
@@ -132,6 +134,10 @@ final class SceneView extends View {
         c.drawRoundRect(b, unit(6), unit(6), p);
         if (l == owner.selected() && !l.locked) {
           p.setStyle(Paint.Style.FILL);
+          if (stretchable(l,b)) {
+            grip(c,p,b.right,b.centerY(),3,11);
+            grip(c,p,b.centerX(),b.bottom,11,3);
+          }
           p.setColor(Color.WHITE);
           c.drawCircle(b.right, b.bottom, unit(7), p);
           p.setColor(Ui.BLUE);
@@ -143,7 +149,9 @@ final class SceneView extends View {
         String msg =
             mode == 1
                 ? "X " + Math.round(curr.x) + "    Y " + Math.round(curr.y)
-                : "字号 " + Math.round(curr.size) + "   " + Math.round(curr.angle) + "°";
+                : mode == WIDTH || mode == HEIGHT
+                    ? "宽 " + Math.round(curr.wide*100) + "%    高 " + Math.round(curr.stretch*100) + "%"
+                    : "字号 " + Math.round(curr.size) + "   " + Math.round(curr.angle) + "°";
         p.setStyle(Paint.Style.FILL);
         p.setTextSize(Math.min(unit(11), d.height / 6));
         p.setTypeface(Typeface.DEFAULT_BOLD);
@@ -161,6 +169,19 @@ final class SceneView extends View {
       }
     }
     c.restoreToCount(save);
+  }
+
+  private void grip(Canvas c,Paint p,float x,float y,int w,int h) {
+    float dx=unit(w),dy=unit(h),rim=unit(1.5f);
+    p.setColor(Color.WHITE);
+    c.drawRoundRect(x-dx-rim,y-dy-rim,x+dx+rim,y+dy+rim,unit(5),unit(5),p);
+    p.setColor(Ui.BLUE);
+    c.drawRoundRect(x-dx,y-dy,x+dx,y+dy,unit(4),unit(4),p);
+  }
+
+  private boolean stretchable(Layer l,RectF b){
+    return l.angle==0 && l.group.isEmpty() && owner.multi.isEmpty()
+        && b.width()>unit(40) && b.height()>unit(40);
   }
 
   RectF box(Layer l) {
@@ -255,12 +276,20 @@ final class SceneView extends View {
       sy = y;
       mode = 0;
       originals.clear();
-      boolean handle = false;
+      int handle = 0;
       if (l != null && !l.locked && !l.hidden) {
         RectF r = box(l);
-        handle = Math.hypot(x - r.right, y - r.bottom) < unit(15);
+        if(Math.hypot(x-r.right,y-r.bottom)<unit(15))handle=2;
+        else if(stretchable(l,r)){
+          if(Math.hypot(x-r.right,y-r.centerY())<unit(16)) handle=WIDTH;
+          else if(Math.hypot(x-r.centerX(),y-r.bottom)<unit(16)) handle=HEIGHT;
+          RectF bounds=art.bounds(l);
+          initialWidth=bounds.width();
+          initialHeight=bounds.height();
+          initialFit=art.scale(l);
+        }
       }
-      Layer touched = handle ? l : hit(x, y);
+      Layer touched = handle != 0 ? l : hit(x, y);
       if (touched == null) {
         performClick();
         return true;
@@ -274,7 +303,7 @@ final class SceneView extends View {
       }
       getParent().requestDisallowInterceptTouchEvent(true);
       for (Layer a : owner.marked()) if (!a.locked) originals.put(a, a.copy());
-      mode = handle ? 2 : 1;
+      mode = handle != 0 ? handle : 1;
       distance =
           Math.max(
               10, (float) Math.hypot(x - art.bounds(l).centerX(), y - art.bounds(l).centerY()));
@@ -314,6 +343,20 @@ final class SceneView extends View {
           Layer o = originals.get(a);
           a.x = o.x + dx;
           a.y = o.y + dy;
+        }
+      } else if (mode==WIDTH || mode==HEIGHT) {
+        // Resize about the centre. Move the cap with the width so the height stays put.
+        if(mode==WIDTH) {
+          float room=2*Math.min(old.x,owner.d.width-old.x)-unit(10);
+          float ratio=clamp((initialWidth+2*dx)/initialWidth,.2f/old.wide,
+              Math.min(4/old.wide,Math.max(1,room/initialWidth)));
+          l.wide=old.wide*ratio;
+          if(old.maxWidth>0)l.maxWidth=Math.min(owner.d.width,
+              initialFit<1 ? old.maxWidth*ratio : Math.max(old.maxWidth,initialWidth*ratio));
+        } else {
+          float room=2*Math.min(old.y,owner.d.height-old.y)-unit(10);
+          l.stretch=clamp(old.stretch*(initialHeight+2*dy)/initialHeight,.2f,
+              Math.min(4,old.stretch*Math.max(1,room/initialHeight)));
         }
       } else {
         if (mode == 3 && e.getPointerCount() < 2) return true;

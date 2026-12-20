@@ -82,7 +82,8 @@ final class ThemeWriter {
   static final class Frame {
     final float sx,sy,x,y;
     Frame(Design d) {
-      float a=W/d.width,b=H/d.height;
+      float zoom=d.desktopZoom/100f;
+      float a=zoom*W/d.width,b=zoom*H/d.height;
       sx="contain".equals(d.fit) ? Math.min(a,b) : a;
       sy="stretch".equals(d.fit) ? b : sx;
       x=(W-d.width*sx)*.5f;

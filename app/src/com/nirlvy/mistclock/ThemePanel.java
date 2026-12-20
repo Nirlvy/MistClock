@@ -32,8 +32,15 @@ final class ThemePanel {
     boolean light=ui.lightPaper();
     Ui.Sheet s=ui.new Sheet("导出小米主题");
     ImageView v=ui.add(s.body,new ImageView(ui),Ui.F,132);
-    v.setImageBitmap(ThemeWriter.thumbnail(ui,ThemeWriter.portable(ui,d,light),light,760));
-    ui.note(s.body,"4×2 桌面时钟  ·  预览使用示例天气。背景透明，时间和天气由小米桌面更新。");
+    Design preview=ThemeWriter.portable(ui,d,light);
+    Runnable refresh=()->v.setImageBitmap(ThemeWriter.thumbnail(ui,preview,light,760));
+    refresh.run();
+    ui.slide(s.body,"桌面大小",d.desktopZoom,70,150,"%",value->{
+      preview.desktopZoom=d.desktopZoom=ui.d.desktopZoom=value;
+      v.removeCallbacks(refresh);
+      v.postOnAnimation(refresh);
+    },ui::before,ui::persist);
+    ui.note(s.body,"4×2 固定区域，放大后请检查边缘。预览使用示例天气，桌面背景透明。");
     EditText name=ui.block(s.body,new EditText(ui),6);
     name.setSingleLine();
     name.setContentDescription("主题名称");
@@ -185,7 +192,7 @@ final class ThemePanel {
 
   String report() {
     if(!prefs.getBoolean(DEBUG,false))return "";
-    return "雾时 1.0.1  ·  Android API "+android.os.Build.VERSION.SDK_INT+
+    return "雾时 1.0.2  ·  Android API "+android.os.Build.VERSION.SDK_INT+
         "\nclock_2x4  ·  "+ui.d.layers.size()+" 层\n"+prefs.getString(EVENTS,"尚无导出记录");
   }
 

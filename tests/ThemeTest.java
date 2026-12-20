@@ -39,8 +39,39 @@ public class ThemeTest {
     return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new ByteArrayInputStream(bytes));
   }
 
+  @Test public void desktopZoomIsSavedAndAffectsGlyphsAndTouchTargets() throws Exception {
+    Design d=Styles.all().get(0);
+    String legacy=d.json();
+    org.json.JSONObject old=new org.json.JSONObject(legacy);
+    old.remove("desktopZoom");
+    assertEquals(100,Design.parse(old.toString()).desktopZoom);
+    d.desktopZoom=119;
+    Design larger=Design.parse(d.json());
+    assertEquals(119,larger.desktopZoom);
+    Document[] docs=new Document[2];
+    for(int i=0;i<2;i++){
+      Design scene=i==0 ? Design.parse(legacy) : larger;
+      docs[i]=xml(unpack(unpack(new ThemeWriter(c,true).build("测试",scene,null)).get("clock_2x4")).get("manifest.xml"));
+    }
+    for(String tag:new String[]{"Image","Button"}) {
+      Element a=(Element)docs[0].getElementsByTagName(tag).item(0);
+      Element b=(Element)docs[1].getElementsByTagName(tag).item(0);
+      for(String key:new String[]{"w","h"})
+        assertEquals(Float.parseFloat(a.getAttribute(key))*1.19f,Float.parseFloat(b.getAttribute(key)),.05f);
+    }
+    ThemeWriter.Frame f=new ThemeWriter.Frame(larger);
+    assertEquals(474,f.x+200*f.sx,.01);
+    assertEquals(220,f.y+106*f.sy,.01);
+    d.desktopZoom=800;
+    assertEquals(150,Design.parse(d.json()).desktopZoom);
+  }
+
   @Test public void allTemplatesAreSelfContained() throws Exception {
-    assertEquals(24,Styles.all().size());
+    List<String> families=new ArrayList<>();
+    for(Design design:Styles.all()) families.add(design.family);
+    assertEquals(Arrays.asList("小米 HyperOS","雾时 · 澄光玻璃","华为 HarmonyOS","荣耀 MagicOS",
+        "vivo OriginOS","OPPO ColorOS","一加 OxygenOS","苹果 iOS","三星 One UI","谷歌 Pixel"),families);
+    assertFalse(Arrays.asList(PreviewActivity.FILTERS).contains("场景"));
     for(Design d:Styles.all()) {
       String title="雾时 <&> "+d.name;
       String before=d.json();
@@ -57,7 +88,7 @@ public class ThemeTest {
       assertTrue(d.name,doc.getElementsByTagName("Image").getLength()>0);
       assertEquals(d.layers.stream().anyMatch(l->Design.weather(l.type))?1:0,
           doc.getElementsByTagName("ContentProviderBinder").getLength());
-      assertEquals(d.name.equals("字节")?"1000":"60000",doc.getDocumentElement().getAttribute("update_interval"));
+      assertEquals("60000",doc.getDocumentElement().getAttribute("update_interval"));
     }
   }
 
@@ -80,6 +111,18 @@ public class ThemeTest {
     assertFalse(xml.contains("private"));
     for(int i=0;i<10;i++)assertTrue(entries.containsKey("ws1_"+i+".png"));
     assertEquals(12,entries.size());
+  }
+
+  @Test public void crystalTimeIsDynamicAndSecondsStillWorkAfterGalleryCleanup() throws Exception {
+    Design d=Styles.all().get(1);
+    d.layers.get(0).format="HH:mm:ss";
+    d.layers.get(0).stretch=1.15f;
+    Map<String,byte[]> archive=unpack(unpack(new ThemeWriter(c,false).build("澄光",d,null)).get("clock_2x4"));
+    Document doc=xml(archive.get("manifest.xml"));
+    assertEquals("1000",doc.getDocumentElement().getAttribute("update_interval"));
+    assertEquals(8,doc.getElementsByTagName("Image").getLength());
+    for(int k=0;k<=9;k++)assertTrue(archive.containsKey("ws1_"+k+".png"));
+    assertTrue(new String(archive.get("manifest.xml"),"UTF-8").contains("int(#second%10)"));
   }
 
   @Test public void conditionalLayoutAndEscaping() throws Exception {

@@ -224,6 +224,7 @@ final class Art {
     final Paint paint = new Paint(FLAGS);
     final String[] lines;
     final String mark;
+    final TallDigits tall;
     float markWidth, textOffset;
     final boolean shown;
     final float step;
@@ -250,6 +251,8 @@ final class Art {
       paint.setFontFeatureSettings("tnum");
       paint.setHinting(Paint.HINTING_OFF);
       step = l.size * l.lineSpacing;
+      tall="tall".equals(l.font) && Design.clock(l.type) && TallDigits.supports(text)
+          ? new TallDigits(l) : null;
       Rect ink = new Rect();
       int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
       w = 1;
@@ -264,6 +267,12 @@ final class Art {
       if (!mark.isEmpty()) w = lines[0].isEmpty() ? markWidth : w + textOffset * 2;
       h = Math.max(markWidth, Math.max(1, maxY - minY));
       oy = -(maxY + minY) / 2f;
+      if(tall!=null){
+        w=1;
+        for(String line:lines)w=Math.max(w,tall.width(line));
+        h=l.size+(lines.length-1)*step;
+        oy=-(lines.length-1)*step/2;
+      }
       fit = l.maxWidth > 0 ? Math.min(1, l.maxWidth / Math.max(1, w * l.wide)) : 1;
       cx = l.x;
       cy = l.y;
@@ -288,7 +297,8 @@ final class Art {
   }
 
   float advance(Layer l, String digit) {
-    return run(l).paint.measureText(digit);
+    Run r=run(l);
+    return r.tall==null?r.paint.measureText(digit):r.tall.width(digit);
   }
 
   // Draw a single clock cell with the editor's own shader, font and baseline.
@@ -300,7 +310,7 @@ final class Art {
     canvas.scale(pixels / width, rows / height);
     Rect bounds = new Rect();
     r.paint.getTextBounds("08", 0, 2, bounds);
-    glyph(canvas, r, l, digit, 0, -(bounds.top + bounds.bottom) / 2f, ink(l));
+    glyph(canvas, r, l, digit, 0, r.tall==null?-(bounds.top+bounds.bottom)/2f:0, ink(l));
     return result;
   }
 
@@ -398,7 +408,7 @@ final class Art {
       String line = r.lines[i];
       if (line.isEmpty()) continue;
       float y = r.oy + i * r.step;
-      if (!split || line.length() > 96) {
+      if (!split || line.length() > 96 || r.tall!=null) {
         glyph(canvas, r, l, line, r.textOffset, y, color);
       } else {
         // Grapheme boundaries keep emoji, marks and surrogate pairs intact.
@@ -485,7 +495,8 @@ final class Art {
   }
 
   private void drawInk(Canvas c, Run r, String s, float x, float y, Paint brush) {
-    if (!r.mark.isEmpty() && r.mark.equals(s))
+    if(r.tall!=null)r.tall.draw(c,s,x,y,brush);
+    else if (!r.mark.isEmpty() && r.mark.equals(s))
       WeatherMark.draw(c, s.charAt(0), x, y, r.markWidth, brush);
     else c.drawText(s, x, y, brush);
   }
@@ -505,7 +516,10 @@ final class Art {
     boolean outline = "outline".equals(material), neon = "neon".equals(material);
     boolean safeguard = d.contrast && l.size * r.fit < 26;
     p.setColor(ink);
-    if (outline) {
+    if ("crystal".equals(material)) {
+      crystal(c,r,l,s,x,y,ink,gleam);
+      return;
+    } else if (outline) {
       p.setStyle(Paint.Style.STROKE);
       p.setStrokeWidth(l.stroke > 0 ? l.stroke : line * 1.6f);
     } else if (glass || frost || "photo".equals(material)) {
@@ -583,5 +597,37 @@ final class Art {
       rim.setAlpha(Math.round(255 * gleam * (frost ? .54f : 1)));
       drawInk(c, r, s, x, y, rim);
     }
+  }
+
+  // Translucent colour, a soft lower edge and a narrow specular rim. No wallpaper pixels
+  // are needed: the desktop behind each glyph supplies its colour through the alpha channel.
+  private void crystal(Canvas c,Run r,Layer l,String s,float x,float y,int ink,float shine){
+    boolean light=Color.luminance(ink)>.46f;
+    int reflection=light?0xfffbffff:0xffddeaff;
+    int tint=mix(ink,light?0xffcde6ff:0xff6478a1,.35f);
+    int middle=mix(ink,light?0xffe0edff:0xff8793ab,.24f);
+    Paint body=new Paint(r.paint);
+    body.setShader(shade(r,l,new int[]{
+        opacity(tint,.56f),opacity(middle,.30f),opacity(tint,.38f),
+        opacity(middle,.26f),opacity(tint,.5f)},new float[]{0,.28f,.50f,.74f,1}));
+    if(l.shadow>0)body.setShadowLayer(l.shadow*1.6f,0,l.shadow*.65f,0x71233454);
+    drawInk(c,r,s,x,y,body);
+    Paint edge=new Paint(r.paint);
+    edge.setStyle(Paint.Style.STROKE);
+    edge.setStrokeJoin(Paint.Join.ROUND);
+    float line=Math.max(.42f,l.size*.011f);
+    edge.setStrokeWidth(line*2.4f+l.stroke);
+    edge.setColor(opacity(light?0xff7590b4:tint,.24f*shine));
+    drawInk(c,r,s,x,y,edge);
+    edge.setShader(shade(r,l,new int[]{
+        reflection,opacity(reflection,.55f),opacity(tint,.32f),
+        opacity(reflection,.65f),reflection},new float[]{0,.22f,.55f,.87f,1}));
+    edge.setAlpha(Math.round(235*shine));
+    edge.setStrokeWidth(line+l.stroke);
+    drawInk(c,r,s,x,y,edge);
+    edge.setShader(null);
+    edge.setColor(opacity(reflection,.36f*shine));
+    edge.setStrokeWidth(line*.6f);
+    drawInk(c,r,s,x-line*.3f,y-line*.48f,edge);
   }
 }

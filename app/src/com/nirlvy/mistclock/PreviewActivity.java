@@ -41,7 +41,7 @@ public final class PreviewActivity extends Ui {
   List<Design> templates;
   final Handler handler = new Handler(Looper.getMainLooper());
   static final ExecutorService IO = Executors.newSingleThreadExecutor();
-  static final String[] FILTERS = {"全部", "国内", "海外", "场景", "收藏", "我的", "最近"};
+  static final String[] FILTERS = {"全部", "国内", "海外", "收藏", "我的", "最近"};
   final Runnable saveDraft =
       () -> {
         if (d != null) Store.draft(this, 0, d);
@@ -84,6 +84,7 @@ public final class PreviewActivity extends Ui {
       tab = state.getInt("tab");
       sel = state.getString("selected", "");
       filter = state.getString("filter", "全部");
+      if(!Arrays.asList(FILTERS).contains(filter))filter="全部";
       restoreFiles(state);
     }
     if (d == null) d = Store.draft(this, 0);
@@ -445,7 +446,7 @@ public final class PreviewActivity extends Ui {
       d.photoX = prev.photoX;
       d.photoY = prev.photoY;
       d.photoZoom = prev.photoZoom;
-      d.ink = prev.ink;
+      if (a.ink.equals("auto")) d.ink = prev.ink;
     }
     first();
     prefs().edit().putLong("recent/" + tag(a), System.currentTimeMillis()).apply();
@@ -471,10 +472,9 @@ public final class PreviewActivity extends Ui {
     if (Arrays.asList("我的", "收藏", "最近").contains(filter)) list.addAll(mine);
     list.removeIf(
         a -> {
-          boolean foreign = a.family.matches("^(苹果|三星|谷歌) .*"), scene = a.family.startsWith("场景");
-          return filter.equals("国内") && (foreign || scene)
+          boolean foreign = a.family.matches("^(苹果|三星|谷歌) .*");
+          return filter.equals("国内") && (foreign || a.family.startsWith("雾时"))
               || filter.equals("海外") && !foreign
-              || filter.equals("场景") && !scene
               || filter.equals("收藏") && !star(a)
               || filter.equals("最近") && !prefs().contains("recent/" + tag(a))
               || !(a.family + a.name)
@@ -505,7 +505,7 @@ public final class PreviewActivity extends Ui {
       if (i % 2 == 0) row = block(content, box(H), 9);
       final Design a = list.get(i);
       boolean yes = tag(d).equals(tag(a));
-      final int palette = (templates.indexOf(a) + 6) % 6;
+      final int palette = a.family.startsWith("雾时") ? 3 : (templates.indexOf(a) + 6) % 6;
       LinearLayout tile = add(row, box(V), 0, W, 1, 0, (i % 2) * 10);
       GradientDrawable bg = bg(WHITE, 18);
       if (yes) bg.setStroke(px(2), BLUE);
@@ -1307,8 +1307,8 @@ public final class PreviewActivity extends Ui {
 
   static final String MATERIALS = "solid|glass|frost|gradient|outline|neon|metal|photo",
       MAT = "纯色|玻璃|磨砂|渐变|镂空|霓虹|金属|壁纸玻璃";
-  static final String FONTS = "system|round|thin|black|mono|serif|condensed|import",
-      FONT = "系统默认|柔圆数字|纤细|特粗|等宽|衬线|窄体|导入字体";
+  static final String FONTS = "system|round|tall|thin|black|mono|serif|condensed|import",
+      FONT = "系统默认|柔圆数字|长圆数字|纤细|特粗|等宽|衬线|窄体|导入字体";
   static final String ACTIONS = "edit|clock|calendar|weather|none|app",
       ACT = "打开雾时|闹钟|日历|小米天气|不操作|指定应用";
   static final String WHEN = "always|day|night|weekday|weekend|rain|dry",
@@ -1352,6 +1352,18 @@ public final class PreviewActivity extends Ui {
         });
     LinearLayout p = card(content);
     if (inspector == 0) {
+      if(Design.clock(l.type)){
+        line(p,"澄光玻璃","crystal".equals(l.material)&&"tall".equals(l.font)?"已选 · 长圆数字":"套用长圆数字",()->change(()->{
+          l.material="crystal";
+          l.font="tall";
+          l.fontFile="";
+          l.weight=505;
+          l.shine=1;
+          l.stroke=0;
+          l.shadow=2.5f;
+          l.gradient=97;
+        }));
+      }
       String[] keys = MATERIALS.split("\\|"), labels = MAT.split("\\|");
       for (int i = 0; i < 2; i++) {
         LinearLayout r = block(p, box(H), 5);
@@ -1406,12 +1418,12 @@ public final class PreviewActivity extends Ui {
       adjust(p, "倾斜量", l.skew * 100, -60, 60, "%", q -> l.skew = q / 100f);
       note(p, "常用时间格式会把数字字效导出为动态字形。日期、天气等文字由桌面绘制。");
     } else if (inspector == 2) {
-      note(p, "拖动画布定位，拉蓝点缩放。双指可缩放和旋转。");
+      note(p, "拖右边蓝条拉宽，拖底边蓝条拉高，拖右下圆点等比缩放。双指可旋转。");
       toggle(p, "锁定位置", l.locked, x -> change(() -> l.locked = x));
       if (!l.locked) {
         adjust(p, "旋转", l.angle, -180, 180, "°", q -> l.angle = q);
-        adjust(p, "横向拉伸", l.wide * 100, 30, 230, "%", q -> l.wide = q / 100f);
-        adjust(p, "纵向拉伸", l.stretch * 100, 30, 230, "%", q -> l.stretch = q / 100f);
+        adjust(p, "横向拉伸", l.wide * 100, 20, 400, "%", q -> l.wide = q / 100f);
+        adjust(p, "纵向拉伸", l.stretch * 100, 20, 400, "%", q -> l.stretch = q / 100f);
         adjust(p, "宽度上限", l.maxWidth, 0, (int) d.width, "", q -> l.maxWidth = q);
         note(p, "宽度设为 0 时不限制字宽。内容过长时，可以设置上限让文字自动缩小。");
         line(
@@ -1506,6 +1518,7 @@ public final class PreviewActivity extends Ui {
     String[] keys = FONTS.split("\\|"), names = FONT.split("\\|");
     for (int i = 0; i < keys.length - 1; i++) {
       String key = keys[i];
+      if("tall".equals(key)&&!Design.clock(l.type)) continue;
       Layer q = l.copy();
       q.font = key;
       q.weight = key.equals("thin") ? 250 : key.equals("black") ? 900 : 500;
@@ -2422,7 +2435,7 @@ public final class PreviewActivity extends Ui {
     line(g, "规则预览", "", this::rulePreview);
     LinearLayout w = card(content);
     line(w, "导入与备份", "我的作品", this::designMenu);
-    line(w, "使用说明", "雾时 1.0.1", this::help);
+    line(w, "使用说明", "雾时 1.0.2", this::help);
     theme.debugControls(w);
     line(w, "数据和开源许可", "", this::licenses);
   }
@@ -2448,6 +2461,7 @@ public final class PreviewActivity extends Ui {
   void help() {
     Sheet s = new Sheet("雾时 · 小米主题");
     note(s.body, "选择模板，点画布中的文字编辑。保存会保留可编辑作品，导出主题会生成独立的 MTZ 文件。");
+    note(s.body, "选中时间后，拖右侧蓝条调宽，拖底部蓝条调高，右下圆点等比缩放。也可以在「字效 → 排版」精调。导出页的「桌面大小」会一起缩放所有图层。");
     note(s.body, "迁移旧版作品时，先在旧版保存，再从「作品」备份样式库。回到新版，在「作品 → 从文件导入」选择该 ZIP。私有素材随备份恢复，城市随小米天气，需重新选择指定应用。");
     note(s.body, "已添加的主题时钟独立运行。修改布局后请重新导出、导入并添加新时钟。");
     s.option("查看导入方法", "4×2", theme::guide);

@@ -41,7 +41,7 @@ public class ArtTest {
   public void templates() throws Exception {
     Context c = RuntimeEnvironment.getApplication();
     List<Design> designs = Styles.all();
-    assertTrue(designs.size() >= 24);
+    assertEquals(10,designs.size());
     HashSet<String> names = new HashSet<>();
     int cols = 4, rows = (designs.size() + cols - 1) / cols, w = 400, h = 212;
     Bitmap collage = Bitmap.createBitmap(cols * w, rows * h, Bitmap.Config.ARGB_8888);
@@ -93,6 +93,40 @@ public class ArtTest {
     }
     System.out.println("Art: " + designs.size() + " templates x 3. Bounds conflicts: " + issues);
     assertTrue(issues.toString(), issues.isEmpty());
+  }
+
+  @Test
+  public void tallClockHasTransparentCountersAndIndependentDigits() throws Exception {
+    Context c=RuntimeEnvironment.getApplication();
+    Design d=Styles.all().get(1);
+    Design.Layer time=d.layers.get(0);
+    assertEquals("tall",time.font);
+    assertEquals("crystal",time.material);
+    Data values=new Data(c,d,instant(2026,10,26,2,8));
+    Art art=new Art(c,d,values,false);
+    Bitmap sample=Bitmap.createBitmap(1000,530,Bitmap.Config.ARGB_8888);
+    Canvas out=new Canvas(sample);
+    out.scale(2.5f,2.5f);
+    Paint sky=new Paint();
+    sky.setShader(new LinearGradient(60,15,320,180,new int[]{0xff91a9bc,0xffb1a2bc,0xff628eba},
+        null,Shader.TileMode.CLAMP));
+    out.drawRect(0,0,400,212,sky);
+    art.paint(out,false);
+    png(sample,new File("crystal.png"));
+    Bitmap digits=Bitmap.createBitmap(1200,300,Bitmap.Config.ARGB_8888);
+    Canvas grid=new Canvas(digits);
+    grid.drawColor(0xff5276a5);
+    for(int i=0;i<10;i++){
+      Bitmap b=art.cell(time,String.valueOf(i),114,218,180,300);
+      assertEquals(0,b.getPixel(0,0));
+      grid.drawBitmap(b,i*120-30,0,null);
+      if(i==0){
+        assertEquals(0,Color.alpha(b.getPixel(90,150)));
+        int alpha=Color.alpha(b.getPixel(58,150));
+        assertTrue("translucent stem "+alpha,alpha>30 && alpha<190);
+      }
+    }
+    png(digits,new File("numbers.png"));
   }
 
   @Test

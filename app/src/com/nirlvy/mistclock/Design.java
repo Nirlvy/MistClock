@@ -68,7 +68,7 @@ final class Design {
       narrow = "",
       fit = "contain",
       empty = "collapse";
-  int nightStart = 20, nightEnd = 7;
+  int nightStart = 20, nightEnd = 7, desktopZoom = 100;
   float width = 400, height = 212, photoX = .5f, photoY = .5f, photoZoom = 1;
   boolean contrast = true, fahrenheit = false;
   ArrayList<Layer> layers = new ArrayList<>();
@@ -271,6 +271,7 @@ final class Design {
       d.light = color(d.light, "#FFFBFF");
       d.width = clamp(d.width, 100, 800);
       d.height = clamp(d.height, 60, 800);
+      d.desktopZoom = Math.max(70, Math.min(150,d.desktopZoom));
       d.photoZoom = clamp(d.photoZoom, 1, 10);
       d.photoX = clamp(d.photoX, 0, 1);
       d.photoY = clamp(d.photoY, 0, 1);

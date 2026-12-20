@@ -133,6 +133,49 @@ public class StudioTest {
   }
 
   @Test
+  public void dragTimeHandlesIndependentlyAndUndo() throws Exception {
+    a.go(0);
+    render(null);
+    SceneView canvas=a.canvas;
+    Design.Layer l=a.selected();
+    l.maxWidth=241;
+    render(null);
+    canvas.art=a.art(a.d);
+    RectF initial=canvas.art.bounds(l);
+    RectF box=canvas.box(l);
+    drag(box.right,box.centerY(),24,0);
+    render(null);
+    RectF wider=canvas.art.bounds(l);
+    assertTrue(initial+" → "+wider+" scale="+canvas.scale+" width="+l.wide+" x="+l.x,wider.width()>initial.width()+30);
+    assertEquals(initial.height(),wider.height(),.5f);
+    box=canvas.box(l);
+    drag(box.centerX(),box.bottom,0,11);
+    render(null);
+    RectF taller=canvas.art.bounds(l);
+    assertEquals(wider.width(),taller.width(),.5f);
+    assertTrue(taller.height()>wider.height()+8);
+    a.undo.performClick();
+    render(null);
+    assertEquals(wider,canvas.art.bounds(a.selected()));
+    a.undo.performClick();
+    assertEquals(241,a.selected().maxWidth,.01f);
+    assertEquals(1,a.selected().wide,.01f);
+  }
+
+  private void drag(float x,float y,float dx,float dy){
+    SceneView canvas=a.canvas;
+    float scale=canvas.scale;
+    long t=android.os.SystemClock.elapsedRealtime();
+    for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP}){
+      boolean down=action==MotionEvent.ACTION_DOWN;
+      MotionEvent e=MotionEvent.obtain(t,t+(down?0:100),action,canvas.x0+(x+(down?0:dx))*scale,
+          canvas.y0+(y+(down?0:dy))*scale,0);
+      canvas.onTouchEvent(e);
+      e.recycle();
+    }
+  }
+
+  @Test
   public void edit() throws Exception {
     a.go(0);
     render(null);

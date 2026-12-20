@@ -70,6 +70,17 @@ final class Styles {
     caption("lunar", 243, 45, 19, 90, "");
     caption("weather", 332, 45, 19, 72, "");
 
+    preset("雾时 · 澄光玻璃", "澄光", "233B64", "F5FBFF");
+    d.fit="stretch";
+    d.ink="light";
+    a=clock("time",200,123,158,380,"tall",505,"crystal");
+    a.wide=1.08f;
+    a.gradient=97;
+    a.shine=1;
+    a.shadow=2.5f;
+    date(154,22,18,112,"MM/dd EEE ·");
+    caption("lunar",252,22,18,78,"");
+
     preset("华为 HarmonyOS", "墨迹", "232930", "FAFBFF");
     clock("time", 143, 93, 99, 253, "thin", 270, "solid");
     date(329, 66, 22, 98, "M月d日");
@@ -108,96 +119,6 @@ final class Styles {
     caption("week", 172, 165, 20, 54, "EEE");
     caption("weather", 262, 165, 20, 107, "text");
 
-    preset("realme UI", "锋线", "33302B", "FFF2D7");
-    a = clock("time", 222, 118, 117, 320, "black", 880, "solid");
-    a.skew = -.12f;
-    a.spacing = -3;
-    eng("week", 171, 44, 20, 80, "EEE").spacing = 3;
-    date(296, 44, 20, 149, "dd / MM / yyyy").font = "mono";
-
-    preset("魅族 Flyme", "留白", "293B4B", "F5FFFF");
-    a = clock("time", 200, 91, 100, 316, "thin", 210, "solid");
-    a.spacing = 4;
-    date(200, 165, 17, 280, "M月d日   EEEE").spacing = 2.7f;
-
-    preset("努比亚 MyOS", "星轨", "363555", "F6EAFF");
-    clock("hour", 94, 104, 112, 134, "round", 550, "metal");
-    date(200, 87, 18, 58, "MM.dd");
-    eng("week", 200, 121, 19, 58, "EEE");
-    clock("minute", 306, 104, 112, 134, "round", 550, "metal");
-
-    preset("锤子 Smartisan", "活字", "432D24", "FFF2E2");
-    eng("week", 200, 40, 23, 260, "EEEE").font = "serif";
-    a = clock("time", 200, 108, 107, 320, "serif", 660, "solid");
-    a.spacing = -1;
-    eng("date", 200, 180, 17, 300, "MMMM d, yyyy").spacing = 1.3f;
-
-    preset("红魔 REDMAGIC", "脉冲", "401F4C", "FFD8F5");
-    a = clock("time", 177, 111, 101, 293, "mono", 820, "neon");
-    a.spacing = -5;
-    a.skew = -.12f;
-    a.blur = 8;
-    date(352, 86, 25, 54, "MM").font = "mono";
-    date(352, 129, 25, 54, "dd").font = "mono";
-
-    preset("红米 HyperOS", "光栅", "212B38", "ECF5FF");
-    String[] digits = {"h1", "h2", "m1", "m2"};
-    for (int i = 0; i < digits.length; i++) {
-      a =
-          clock(
-              digits[i],
-              new int[] {75, 148, 250, 323}[i],
-              90,
-              119,
-              70,
-              "condensed",
-              780,
-              i < 2 ? "solid" : "frost");
-      a.stretch = 1.2f;
-    }
-    clock("colon", 199, 85, 82, 23, "system", 620, "solid");
-    date(200, 176, 18, 320, "yyyy.MM.dd   EEE").spacing = 2.6f;
-
-    preset("中兴 MyOS", "行间", "29324D", "F5EDFF");
-    date(83, 71, 39, 119, "MM.dd").font = "condensed";
-    caption("week", 83, 122, 21, 120, "EEEE");
-    caption("weather", 83, 165, 18, 120, "");
-    a = clock("time", 268, 105, 95, 220, "condensed", 510, "solid");
-    a.stretch = 1.42f;
-
-    preset("联想 ZUI", "字节", "1F3944", "E5FCFF");
-    a = clock("time", 200, 82, 98, 352, "mono", 500, "solid");
-    a.format = "HH:mm:ss";
-    a.spacing = -2;
-    date(200, 157, 19, 319, "yyyy / MM / dd   EEE").spacing = 1;
-
-    preset("iQOO OriginOS", "极点", "19304B", "D2FAFF");
-    a = clock("hour", 99, 83, 115, 147, "black", 840, "metal");
-    b = clock("minute", 301, 129, 115, 147, "black", 840, "solid");
-    a.skew = b.skew = -.1f;
-    date(301, 46, 21, 127, "MM / dd").spacing = 2.5f;
-    eng("week", 99, 166, 20, 140, "EEEE");
-
-    preset("黑鲨 JOYUI", "微电", "184539", "E4FFF3");
-    a = clock("time", 195, 112, 119, 355, "condensed", 750, "gradient");
-    a.spacing = 3;
-    a.color2 = "#18B489";
-    a.gradient = 15;
-    eng("date", 193, 33, 16, 311, "EEE   /   MMM dd").spacing = 4;
-
-    preset("酷派 CoolOS", "素笺", "34445F", "FBFAF6");
-    clock("time", 192, 107, 105, 271, "serif", 420, "solid");
-    date(192, 38, 18, 257, "yyyy年 M月 d日").spacing = 1;
-    caption("lunar", 192, 176, 18, 239, "").spacing = 3;
-
-    preset("华硕 ROG UI", "切角", "251D3A", "FFF0F0");
-    a = clock("hour", 120, 87, 115, 148, "mono", 800, "outline");
-    b = clock("minute", 278, 87, 115, 148, "mono", 800, "solid");
-    a.skew = b.skew = -.22f;
-    a.stroke = 3.4f;
-    b.color = "#EC4462";
-    date(188, 169, 18, 280, "yyyy / MM / dd").spacing = 4;
-
     preset("苹果 iOS", "水晶", "37233F", "FFF9FF");
     date(200, 32, 19, 273, "M月d日 EEEE");
     a = clock("time", 200, 121, 134, 358, "black", 870, "glass");
@@ -220,19 +141,5 @@ final class Styles {
     eng("week", 287, 70, 24, 143, "EEEE");
     eng("date", 287, 108, 22, 143, "MMM d");
     caption("weather", 287, 147, 21, 143, "");
-
-    preset("场景 阅读", "半页", "443835", "FFF7E4");
-    clock("time", 200, 87, 87, 288, "serif", 350, "solid").italic = true;
-    caption("lunar", 200, 159, 19, 330, "year").spacing = 2;
-
-    preset("场景 通勤", "晴雨", "20334C", "F8FDFF");
-    clock("time", 144, 79, 97, 243, "system", 700, "solid");
-    date(144, 155, 19, 220, "M月d日 EEEE");
-    caption("temp", 327, 67, 40, 100, "");
-    caption("condition", 327, 115, 19, 102, "");
-    caption("range", 327, 151, 17, 102, "");
-
-    preset("场景 夜读", "月白", "342F4D", "F4EFD6");
-    clock("time", 200, 103, 125, 348, "thin", 280, "solid").alpha = .88f;
   }
 }
