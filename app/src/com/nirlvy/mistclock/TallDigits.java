@@ -52,9 +52,9 @@ final class TallDigits implements DigitFace {
   private Path outline(char ch){
     boolean liquid="liquid".equals(l.material);
     boolean soft="glass".equals(l.material);
-    float w=(liquid?.389f:.367f)*l.size*l.wide, h=l.size*l.stretch;
+    float w=(liquid?.374f:.367f)*l.size*l.wide, h=l.size*l.stretch;
     float weight=Math.min(w*.42f,h*.27f);
-    float stroke=Math.min(weight,w*((liquid?.181f:soft?.095f:.123f)+.00031f*l.weight));
+    float stroke=Math.min(weight,w*((liquid?.132f:soft?.104f:.123f)+.00031f*l.weight));
     float left=stroke/2, right=w-left, top=left, bottom=h-top, mid=h*.46f;
     float radius=Math.min((right-left)/2,(bottom-top)*.232f);
     float cap=liquid?stroke*.5f:0;
@@ -72,8 +72,14 @@ final class TallDigits implements DigitFace {
         p.moveTo(left,liquid?top+radius:h*.31f);
         p.lineTo(left,top+radius);
         arch(p,left,top,right,radius);
-        if(liquid){
-          p.cubicTo(right,h*.49f,left,h*.57f,left,bottom);
+        if(soft){
+          // Straight upper wall and diagonal, with a flat foot and square terminal.
+          p.lineTo(right,Math.max(top+radius,h*.246f));
+          p.cubicTo(right,h*.30f,w*.84f,h*.344f,w*.78f,h*.39f);
+          p.lineTo(left,bottom-stroke*.30f);
+          p.lineTo(left,bottom);
+        }else if(liquid){
+          p.cubicTo(right,h*.43f,left,h*.68f,left,bottom);
         }else{
           p.cubicTo(right,h*.35f,w*.79f,h*.37f,w*.6f,h*.56f);
           p.lineTo(left,bottom-stroke*.22f);
@@ -135,8 +141,8 @@ final class TallDigits implements DigitFace {
         p.addRoundRect(left,mid,right,bottom,radius,radius,Path.Direction.CW);
         break;
       case ':': case '.':
-        float r=Math.min(stroke*.56f,advance(ch)*l.wide*.42f);
-        float gap=liquid?.156f:soft?.215f:.21f;
+        float r=Math.min(stroke*(liquid?.53f:.56f),advance(ch)*l.wide*.42f);
+        float gap=liquid?.18f:soft?.211f:.21f;
         if(ch==':')result.addCircle(w/2,h*(.5f-gap),r,Path.Direction.CW);
         result.addCircle(w/2,ch==':'?h*(.5f+gap):h-r,r,Path.Direction.CW);
         break;
@@ -145,7 +151,7 @@ final class TallDigits implements DigitFace {
       Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
       pen.setStyle(Paint.Style.STROKE);
       pen.setStrokeWidth(stroke);
-      pen.setStrokeJoin(Paint.Join.ROUND);
+      pen.setStrokeJoin(soft && ch=='2'?Paint.Join.MITER:Paint.Join.ROUND);
       if(liquid)pen.setStrokeCap(Paint.Cap.ROUND);
       pen.getFillPath(p,result);
       // Union overlapping stems before drawing a translucent rim.

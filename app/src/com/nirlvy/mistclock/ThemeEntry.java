@@ -31,4 +31,9 @@ enum ThemeEntry {
     }
     return UNAVAILABLE;
   }
+
+  static boolean openClocks(Context activity) {
+    return launch(activity,new Intent().setClassName(THEMES,THEMES+".activity.ThemeTabActivity")
+        .putExtra("REQUEST_RESOURCE_CODE","clock_2x4"));
+  }
 }

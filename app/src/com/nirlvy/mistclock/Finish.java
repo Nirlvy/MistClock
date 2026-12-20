@@ -55,8 +55,8 @@ enum Finish {
     if(this==FLOW)l.color2="#84F4FF";
     if(!Design.clock(l.type))return;
     if(this==GLASS) {
-      l.wide=1.26f;
-      l.stretch=1.08f;
+      l.wide=1.06f;
+      l.stretch=1.16f;
     }else{
       l.wide=l.stretch=1;
     }

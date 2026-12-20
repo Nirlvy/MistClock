@@ -315,7 +315,6 @@ public final class PreviewActivity extends Ui {
   }
 
   void rebuild(boolean keep) {
-    int y = keep ? scroll.getScrollY() : 0;
     content.removeAllViews();
     header();
     bar();
@@ -325,8 +324,8 @@ public final class PreviewActivity extends Ui {
     else if (tab == 1) layers();
     else if (tab == 2) properties();
     else settings();
-    scroll.scrollTo(0, 0);
-    if (y > 0) scroll.post(() -> scroll.scrollTo(0, y));
+    // Leave a retained scroll position in place through the next layout pass.
+    if (!keep) scroll.scrollTo(0, 0);
   }
 
   Data data(Design a) {
@@ -1362,17 +1361,37 @@ public final class PreviewActivity extends Ui {
     LinearLayout row=block(parent,box(H),6);
     shape(row,GRAY,14);
     pad(row,3,3);
-    for(String name:new String[]{"HyperOS · 柔光","iOS · 液态"}){
-      boolean ios=name.startsWith("iOS");
-      boolean active=ios == "liquid".equals(layer.material);
-      TextView option=text(name,13,active?BLUE:SUB,active);
-      shape(option,active?WHITE:GRAY,11);
+    for(int i=0;i<2;i++){
+      boolean ios=i==1;
+      TextView option=text(ios?"iOS · 液态":"HyperOS · 柔光",13,SUB,false);
       option.setGravity(Gravity.CENTER);
-      option.setSelected(active);
+      option.setSingleLine();
       add(row,option,0,36,1,0,0);
-      click(option,()->change(()->{
-        for(Layer item:marked())if(Design.clock(item.type))Finish.glassVariant(item,ios);
-      }));
+      click(option,()->{
+        String material=ios?"liquid":"glass";
+        List<Layer> targets=marked();
+        targets.removeIf(item->!Design.clock(item.type) ||
+            (material.equals(item.material) && "tall".equals(item.font)));
+        if(targets.isEmpty())return;
+        boolean fontChanged=!"tall".equals(layer.font);
+        before();
+        for(Layer item:targets)Finish.glassVariant(item,ios);
+        refreshGlassOptions(row,ios);
+        persist();
+        if(fontChanged)rebuild(true);
+      });
+    }
+    refreshGlassOptions(row,"liquid".equals(layer.material));
+  }
+
+  private void refreshGlassOptions(LinearLayout row,boolean ios) {
+    for(int i=0;i<row.getChildCount();i++){
+      TextView option=(TextView)row.getChildAt(i);
+      boolean active=i==(ios?1:0);
+      option.setSelected(active);
+      option.setTextColor(active?BLUE:SUB);
+      option.setTypeface(Typeface.create(Typeface.SANS_SERIF,active?620:410,false));
+      shape(option,active?WHITE:GRAY,11);
     }
   }
 
@@ -2443,6 +2462,8 @@ public final class PreviewActivity extends Ui {
     LinearLayout q = card(content);
     line(q, "导出小米主题", "桌面时钟 · 4×2", this::install);
     line(q, "导入和添加方法", "最近导出", theme::guide);
+    line(q, "管理已导入时钟", "小米主题", theme::manageClocks);
+    note(q, "轻点时钟样式，点右上角「⋮ → 删除」。请先核对名称，避免删除桌面正在用的样式。");
     line(q, "预览数据", "示例天气", this::samples);
     LinearLayout b = card(content);
     note(b, "画布使用示例天气。导入后由小米桌面读取小米天气的当前城市和温度单位。");
@@ -2470,7 +2491,7 @@ public final class PreviewActivity extends Ui {
     line(g, "规则预览", "", this::rulePreview);
     LinearLayout w = card(content);
     line(w, "导入与备份", "我的作品", this::designMenu);
-    line(w, "使用说明", "雾时 1.0.4", this::help);
+    line(w, "使用说明", "雾时 1.0.5", this::help);
     theme.debugControls(w);
     line(w, "数据和开源许可", "", this::licenses);
   }

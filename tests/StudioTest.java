@@ -167,12 +167,24 @@ public class StudioTest {
     a.go(2);
     render(null);
     String before=a.d.json();
+    a.scroll.scrollTo(0,125);
+    int y=a.scroll.getScrollY();
+    assertTrue(y>0);
     for(String variant:new String[]{"iOS · 液态","HyperOS · 柔光"}){
       ArrayList<View> toggles=new ArrayList<>();
       a.content.findViewsWithText(toggles,variant,View.FIND_VIEWS_WITH_TEXT);
       assertEquals(1,toggles.size());
       toggles.get(0).performClick();
+      assertTrue(toggles.get(0).isSelected());
+      assertEquals(y,a.scroll.getScrollY());
+      int edits=a.past.size();
+      toggles.get(0).performClick();
+      assertEquals(edits,a.past.size());
       render(null);
+      ArrayList<View> after=new ArrayList<>();
+      a.content.findViewsWithText(after,variant,View.FIND_VIEWS_WITH_TEXT);
+      assertSame(toggles.get(0),after.get(0));
+      assertEquals(y,a.scroll.getScrollY());
       assertEquals(variant.startsWith("iOS")?"liquid":"glass",a.selected().material);
       assertEquals(1.14f,a.selected().wide,.0001f);
       assertEquals(.96f,a.selected().stretch,.0001f);

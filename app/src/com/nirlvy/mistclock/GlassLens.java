@@ -42,13 +42,14 @@ final class GlassLens {
         paint.setStrokeWidth(l.stroke);
       }
       mask.drawPath(shape,paint);
-      light(image,liquid,ink,l,scale);
+      light(image,liquid,ink,l,scale,ch==':' || ch=='.');
       CACHE.put(key,image);
     }
     if(l.shadow>0){
       Paint shade=new Paint(Paint.ANTI_ALIAS_FLAG);
-      shade.setColor(0x03263752);
-      shade.setShadowLayer(l.shadow*1.65f,0,l.shadow*.65f,liquid?0x39223458:0x1a2a4162);
+      shade.setColor(0x01263752);
+      shade.setShadowLayer(l.shadow*1.18f,0,l.shadow*.36f,
+          Color.luminance(ink)>.65f ? 0x06223458 : 0x38203457);
       canvas.drawPath(shape,shade);
     }
     paint.setStyle(Paint.Style.FILL);
@@ -86,17 +87,17 @@ final class GlassLens {
     return rb|g;
   }
 
-  private static void light(Bitmap image,boolean liquid,int ink,Layer l,float scale){
+  private static void light(Bitmap image,boolean liquid,int ink,Layer l,float scale,boolean point){
     int w=image.getWidth(),h=image.getHeight();
     int[] rgba=new int[w*h];
     image.getPixels(rgba,0,w,0,0,w,h);
     float[] d=distances(rgba,w,h);
-    boolean bright=Color.luminance(ink)>.46f;
-    int base=mix(ink,bright?0xc4e4ff:0x6782a5,liquid?.18f:.24f);
+    boolean bright=Color.luminance(ink)>.65f;
+    int base=mix(ink,bright?0xd6eaff:0x91b6df,liquid?.16f:.09f);
     float shine=Math.min(1,Math.max(0,l.shine));
     double angle=Math.toRadians(l.gradient+28);
     float dx=(float)Math.cos(angle),dy=-(float)Math.sin(angle);
-    float bevel=Math.max(2,scale*l.size*Math.min(l.wide,l.stretch)*(liquid?.039f:.023f));
+    float bevel=Math.max(2,scale*l.size*Math.min(l.wide,l.stretch)*(liquid?.033f:.027f));
     int k=Math.max(1,Math.min(4,(int)(bevel*.29f)));
     for(int y=1;y<h-1;y++)for(int x=1;x<w-1;x++){
       int i=y*w+x,coverage=rgba[i]>>>24;
@@ -104,9 +105,10 @@ final class GlassLens {
       float a=Math.max(0,d[i]-.45f)/bevel;
       float z=.5f+(.5f-x/(float)w)*dx+(.5f-y/(float)h)*dy;
       float band=falloff((z-.29f)*3.7f)+.55f*falloff((z-.94f)*5);
-      float alpha=(liquid?.15f:.30f)+(liquid?.19f:.10f)*band;
-      if(!bright)alpha+=.06f;
-      int rgb=mix(base,0xffffff,shine*band*(bright?.36f:.13f));
+      float alpha=(liquid?.30f:.415f)+(liquid?.12f:.04f)*band;
+      if(!bright)alpha+=.10f;
+      if(point)alpha*=.88f;
+      int rgb=mix(base,0xffffff,shine*band*(bright?.28f:.10f));
       if(a<1.6f && shine>0){
         int nx=Math.min(k,Math.min(x,w-1-x)),ny=w*Math.min(k,Math.min(y,h-1-y));
         float gx=d[i-nx]-d[i+nx],gy=d[i-ny]-d[i+ny];
@@ -114,21 +116,18 @@ final class GlassLens {
         float direct=Math.max(0,direction);
         float bounce=Math.max(0,-direction);
         float spec=direct*direct+.83f*bounce*bounce;
-        float edge=falloff((a-.14f)*(liquid?2.55f:1.4f));
+        float edge=falloff((a-.15f)*(liquid?1.75f:1.46f));
         float inside=falloff((a-.63f)*1.25f);
         float glint;
         if(liquid){
-          // A sharp reflection, then an inner shadow and a displaced counter-light.
-          float shadow=inside*(.09f+.31f*direct);
-          rgb=mix(rgb,0x254169,shadow*shine);
-          glint=edge*(.19f+1.16f*spec)+inside*(.03f+.57f*bounce*bounce);
-          alpha+=shine*(.21f*inside+edge*(.34f+.34f*spec));
+          // A directional reflection with a softer counter-light inside the edge.
+          glint=edge*(.6f+.49f*spec)+inside*(.11f+.28f*bounce*bounce);
+          alpha+=shine*(.12f*inside+edge*(.33f+.26f*spec));
         }else{
-          glint=edge*(.67f+.27f*spec)+.16f*inside;
-          if(!bright)glint*=.82f;
-          alpha+=shine*(.39f*edge+.10f*inside);
+          glint=edge*(.79f+.13f*spec)+.14f*inside;
+          alpha+=shine*(.38f*edge+.055f*inside);
         }
-        rgb=mix(rgb,bright?0xffffff:0xebf6ff,glint*shine);
+        rgb=mix(rgb,0xffffff,glint*shine);
       }
       rgba[i]=(Math.round(coverage*Math.min(.99f,alpha))<<24)|rgb;
     }

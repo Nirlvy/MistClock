@@ -142,6 +142,10 @@ final class ThemePanel {
     s.show();
   }
 
+  void manageClocks() {
+    if(!ThemeEntry.openClocks(ui))ui.toast("当前系统不支持直接打开桌面时钟列表");
+  }
+
   private void openLibrary() {
     switch(ThemeEntry.open(ui)){
       case LIBRARY:
@@ -192,7 +196,7 @@ final class ThemePanel {
 
   String report() {
     if(!prefs.getBoolean(DEBUG,false))return "";
-    return "雾时 1.0.4  ·  Android API "+android.os.Build.VERSION.SDK_INT+
+    return "雾时 1.0.5  ·  Android API "+android.os.Build.VERSION.SDK_INT+
         "\nclock_2x4  ·  "+ui.d.layers.size()+" 层\n"+prefs.getString(EVENTS,"尚无导出记录");
   }
 

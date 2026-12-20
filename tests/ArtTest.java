@@ -130,6 +130,40 @@ public class ArtTest {
   }
 
   @Test
+  public void referenceGlassHasClearCountersSoftStemsAndBrightRims() {
+    Context c=RuntimeEnvironment.getApplication();
+    Design d=Styles.all().get(0);
+    Design.Layer time=d.layers.get(0);
+    Finish.GLASS.apply(time);
+    Data data=new Data(c,d,instant(2026,10,26,2,8));
+    for(boolean liquid:new boolean[]{false,true}){
+      Finish.glassVariant(time,liquid);
+      for(boolean lightPaper:new boolean[]{false,true}){
+        Art art=new Art(c,d,data,lightPaper);
+        Bitmap zero=art.cell(time,"0",100,200,318,696);
+        assertEquals(0,Color.alpha(zero.getPixel(159,348)));
+        int start=-1,end=-1,maxAlpha=0;
+        for(int x=0;x<159;x++){
+          int alpha=Color.alpha(zero.getPixel(x,348));
+          if(alpha>75){
+            if(start<0)start=x;
+            end=x;
+            maxAlpha=Math.max(maxAlpha,alpha);
+          }
+        }
+        assertTrue("narrow digit "+start+".."+end,start>45 && end-start>28);
+        int center=zero.getPixel((start+end)/2,348);
+        assertTrue("visible wallpaper "+Integer.toHexString(center),
+            Color.alpha(center)>65 && Color.alpha(center)<190);
+        assertTrue("lit rim "+maxAlpha,maxAlpha>Color.alpha(center)+32);
+        assertTrue(Color.blue(center)>155);
+      }
+    }
+    time.color="#672113";
+    assertEquals(0xff672113,new Art(c,d,data,true).ink(time));
+  }
+
+  @Test
   public void compactAndDrag() {
     Context c = RuntimeEnvironment.getApplication();
     Design d = Styles.all().get(0);

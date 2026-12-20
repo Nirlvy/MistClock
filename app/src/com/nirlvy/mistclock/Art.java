@@ -376,6 +376,9 @@ final class Art {
 
   int ink(Layer l) {
     if (!"auto".equals(l.color)) return opacity(parse(l.color, Color.BLACK), l.alpha);
+    // Keep automatic glass luminous on light wallpapers. Captions still use normal contrast.
+    if ("auto".equals(d.ink) && "tall".equals(l.font) && Finish.GLASS.selected(l))
+      return opacity(bright ? 0xff91aaca : 0xfff2f8ff, l.alpha);
     RectF box = bounds(l);
     return select(l, box.centerX(), box.centerY(), box.width(), box.height());
   }

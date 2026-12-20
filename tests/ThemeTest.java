@@ -228,6 +228,24 @@ public class ThemeTest {
     assertEquals(0,i.getFlags());
   }
 
+  @Test public void manageClocksOpensOnlyTheSystemList() {
+    List<Intent> started=new ArrayList<>();
+    assertTrue(ThemeEntry.openClocks(new ContextWrapper(c){
+      @Override public void startActivity(Intent i){started.add(i);}
+    }));
+    assertEquals(1,started.size());
+    Intent i=started.get(0);
+    assertEquals("com.android.thememanager/.activity.ThemeTabActivity",
+        i.getComponent().flattenToShortString());
+    assertEquals("clock_2x4",i.getStringExtra("REQUEST_RESOURCE_CODE"));
+    assertEquals(1,i.getExtras().size());
+    assertNull(i.getAction());
+    assertNull(i.getData());
+    assertFalse(ThemeEntry.openClocks(new ContextWrapper(c){
+      @Override public void startActivity(Intent ignored){throw new SecurityException();}
+    }));
+  }
+
   @Test public void blockedOrMissingLibraryDoesNotClaimImport() {
     for(RuntimeException error:new RuntimeException[]{
         new android.content.ActivityNotFoundException(),new SecurityException()}){
