@@ -3,6 +3,8 @@ package com.nirlvy.mistclock;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
 import android.graphics.BitmapFactory;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -117,6 +119,84 @@ public class ThemeTest {
       panel.event("late");
       assertEquals("",panel.report());
       assertFalse(Store.prefs(c).contains("themeEvents"));
+    }
+  }
+
+  @Test public void libraryRouteOpensOnlyLocalThemes() {
+    List<Intent> started=new ArrayList<>();
+    Context caller=new ContextWrapper(c){
+      @Override public void startActivity(Intent i){started.add(i);}
+    };
+    assertEquals(ThemeEntry.LIBRARY,ThemeEntry.open(caller));
+    assertEquals(1,started.size());
+    Intent i=started.get(0);
+    assertEquals("com.android.thememanager/.mine.remote.view.activity.MineResourceTabActivity",
+        i.getComponent().flattenToShortString());
+    assertEquals("theme",i.getStringExtra("REQUEST_RESOURCE_CODE"));
+    assertEquals(1,i.getExtras().size());
+    assertNull(i.getData());
+    assertNull(i.getClipData());
+    assertEquals(0,i.getFlags());
+  }
+
+  @Test public void blockedOrMissingLibraryDoesNotClaimImport() {
+    for(RuntimeException error:new RuntimeException[]{
+        new android.content.ActivityNotFoundException(),new SecurityException()}){
+      Context caller=new ContextWrapper(c){
+        @Override public void startActivity(Intent i){throw error;}
+      };
+      assertEquals(ThemeEntry.UNAVAILABLE,ThemeEntry.open(caller));
+    }
+  }
+
+  @Test public void unavailableLibraryFallsBackToThemeStore() {
+    android.content.ComponentName store=new android.content.ComponentName("com.miui.themestore","test.Store");
+    org.robolectric.shadows.ShadowPackageManager pm=Shadows.shadowOf(c.getPackageManager());
+    pm.addActivityIfNotPresent(store).exported=true;
+    android.content.IntentFilter filter=new android.content.IntentFilter(Intent.ACTION_MAIN);
+    filter.addCategory(Intent.CATEGORY_LAUNCHER);
+    pm.addIntentFilterForActivity(store,filter);
+    List<Intent> started=new ArrayList<>();
+    Context caller=new ContextWrapper(c){
+      @Override public void startActivity(Intent i){
+        if(!store.equals(i.getComponent()))throw new SecurityException();
+        started.add(i);
+      }
+    };
+    assertEquals(ThemeEntry.STORE,ThemeEntry.open(caller));
+    assertEquals(1,started.size());
+    assertEquals(store,started.get(0).getComponent());
+  }
+
+  @Test public void finishingExportInBackgroundDoesNotLaunchThemes() {
+    try(org.robolectric.android.controller.ActivityController<PreviewActivity> life=
+        Robolectric.buildActivity(PreviewActivity.class).setup()){
+      PreviewActivity editor=life.get();
+      ThemePanel panel=new ThemePanel(editor);
+      life.pause();
+      panel.afterSave(true);
+      assertNull(Shadows.shadowOf(editor).getNextStartedActivity());
+    }
+  }
+
+  @Test public void saveOnlyKeepsGuideWithoutOpeningAnotherApp() {
+    try(org.robolectric.android.controller.ActivityController<PreviewActivity> life=
+        Robolectric.buildActivity(PreviewActivity.class).setup()){
+      PreviewActivity editor=life.get();
+      ThemePanel panel=new ThemePanel(editor);
+      panel.remember("Wushi-example.mtz","雾时 · 实测");
+      panel.afterSave(false);
+      assertNull(Shadows.shadowOf(editor).getNextStartedActivity());
+      android.app.Dialog dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+      assertTrue(dialog.isShowing());
+      dialog.dismiss();
+      new ThemePanel(editor).guide();
+      dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+      ArrayList<android.view.View> found=new ArrayList<>();
+      dialog.getWindow().getDecorView().findViewsWithText(found,"Wushi-example.mtz",android.view.View.FIND_VIEWS_WITH_TEXT);
+      assertEquals(1,found.size());
+      assertTrue(((android.widget.TextView)found.get(0)).getText().toString().contains("雾时 · 实测"));
+      dialog.dismiss();
     }
   }
 

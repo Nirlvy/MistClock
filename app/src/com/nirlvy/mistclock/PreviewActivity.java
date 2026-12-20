@@ -2394,7 +2394,7 @@ public final class PreviewActivity extends Ui {
   void settings() {
     LinearLayout q = card(content);
     line(q, "导出小米主题", "桌面时钟 · 4×2", this::install);
-    line(q, "导入和添加方法", "主题壁纸", theme::guide);
+    line(q, "导入和添加方法", "最近导出", theme::guide);
     line(q, "预览数据", "示例天气", this::samples);
     LinearLayout b = card(content);
     note(b, "画布使用示例天气。导入后由小米桌面读取小米天气的当前城市和温度单位。");
@@ -2422,7 +2422,7 @@ public final class PreviewActivity extends Ui {
     line(g, "规则预览", "", this::rulePreview);
     LinearLayout w = card(content);
     line(w, "导入与备份", "我的作品", this::designMenu);
-    line(w, "使用说明", "雾时 1.0.0", this::help);
+    line(w, "使用说明", "雾时 1.0.1", this::help);
     theme.debugControls(w);
     line(w, "数据和开源许可", "", this::licenses);
   }

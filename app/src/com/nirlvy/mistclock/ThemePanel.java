@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class ThemePanel {
   static final int LOG=707;
   private static final String DEBUG="themeDebug", EVENTS="themeEvents";
+  private static final String LAST_FILE="lastThemeFile", LAST_TITLE="lastThemeTitle";
   private static final AtomicBoolean busy=new AtomicBoolean();
   private final PreviewActivity ui;
   private final SharedPreferences prefs;
@@ -40,7 +41,7 @@ final class ThemePanel {
     name.setTextColor(Ui.TEXT);
     name.setHint("主题名称");
     name.setText(("雾时 · "+d.name).trim());
-    ui.note(s.body,"保存到 Download。主题内含动态数字和预览图，不包含原图、字体文件或旧版城市。");
+    ui.note(s.body,"文件保存到 Download。打开导入页后，点「从 SD 卡导入」选择新文件，再到桌面添加时钟。");
     if(alt!=null) ui.note(s.body,"自动换版目标 · "+alt.name);
     for(Design active:new Design[]{d,alt}) {
       if(active==null)continue;
@@ -54,11 +55,12 @@ final class ThemePanel {
       if(app)ui.note(s.body,"指定应用的点击动作会将其包名写入主题，分享前请检查。");
     }
     ui.note(s.body,"日期和天气使用系统字形。字色按导出时的预览确定，壁纸填字使用玻璃效果。");
-    s.action("保存 MTZ 到下载目录",()->export(name.getText().toString().trim(),d,alt,light));
+    s.option("仅保存 MTZ","Download",()->export(name.getText().toString().trim(),d,alt,light,false));
+    s.action("保存并打开导入页",()->export(name.getText().toString().trim(),d,alt,light,true));
     s.show();
   }
 
-  private void export(String title,Design d,Design other,boolean light) {
+  private void export(String title,Design d,Design other,boolean light,boolean open) {
     if(!busy.compareAndSet(false,true)){ui.toast("正在生成主题");return;}
     ui.toast("正在生成主题…");
     Context app=ui.getApplicationContext();
@@ -66,8 +68,9 @@ final class ThemePanel {
       try {
         byte[] data=new ThemeWriter(app,light).build(title,d,other);
         String file=save(app,data);
+        remember(file,title);
         event("导出成功  "+d.layers.size()+" 层  "+data.length+" 字节");
-        return ()->guide(file);
+        return ()->afterSave(open);
       } catch(Exception ex) {
         event("导出失败  "+ex.getClass().getSimpleName());
         throw ex;
@@ -104,24 +107,50 @@ final class ThemePanel {
     }
   }
 
-  void guide(){guide(null);}
-  private void guide(String file) {
-    Ui.Sheet s=ui.new Sheet(file==null?"添加到小米桌面":"主题已保存");
-    if(file!=null)ui.note(s.body,"Download/"+file);
+  void remember(String file,String title) {
+    prefs.edit().putString(LAST_FILE,file).putString(LAST_TITLE,title).apply();
+  }
+
+  void afterSave(boolean open) {
+    if(!ui.started)return;
+    guide();
+    if(open)openLibrary();
+  }
+
+  void guide() {
+    Ui.Sheet s=ui.new Sheet("添加到小米桌面");
+    String file=prefs.getString(LAST_FILE,"");
+    if(!file.isEmpty()){
+      ui.cap(s.body,"最近导出");
+      TextView last=ui.note(s.body,prefs.getString(LAST_TITLE,"")+"\nDownload/"+file);
+      last.setTextColor(Ui.TEXT);
+      last.setTextIsSelectable(true);
+    }
     ui.cap(s.body,"1   导入时钟");
-    ui.note(s.body,"主题壁纸 → 我的 → 主题 → 从 SD 卡导入。打开 Download，选择生成的 MTZ 文件。完成后直接返回桌面，无需应用整套主题。");
+    ui.note(s.body,"点「从 SD 卡导入」，在 Download 里选择刚保存的 MTZ。若只打开了主题壁纸首页，先点「我的 → 主题」。导入后直接回桌面，无需应用整套主题。");
     ui.cap(s.body,"2   添加到桌面");
-    ui.note(s.body,"长按空白处 → 小部件 → 全部应用 → 滑到底部 → 安卓小部件。找到「时钟」一行，向左滑到最右边，点主题名称，再点「完成」。");
+    ui.note(s.body,"留出 4×2 空位，长按桌面空白处 → 小部件 → 全部应用 → 滑到底部 → 安卓小部件。在「时钟」一行向左滑到底，点主题名称，再点「完成」。");
     ui.note(s.body,"如果「我的主题」里没有显示，仍可到桌面的时钟列表检查。");
-    s.action("打开主题壁纸",()->{
-      for(String pkg:new String[]{"com.miui.themestore","com.android.thememanager"}){
-        Intent i=ui.getPackageManager().getLaunchIntentForPackage(pkg);
-        if(i!=null)try{ui.startActivity(i);event("已打开主题壁纸");return;}
-        catch(ActivityNotFoundException|SecurityException e){event("无法打开  "+pkg);}
-      }
-      ui.toast("请在小米手机上打开主题壁纸，手动导入下载目录中的 MTZ");
-    });
+    s.action("打开导入页",this::openLibrary);
     s.show();
+  }
+
+  private void openLibrary() {
+    switch(ThemeEntry.open(ui)){
+      case LIBRARY:
+        event("已请求打开本地主题页");
+        String file=prefs.getString(LAST_FILE,"");
+        Toast.makeText(ui,"从 SD 卡导入 → Download"+(file.isEmpty()?"":"\n"+file),Toast.LENGTH_LONG).show();
+        break;
+      case STORE:
+        event("已请求打开主题壁纸首页");
+        ui.toast("请点「我的 → 主题 → 从 SD 卡导入」");
+        break;
+      case UNAVAILABLE:
+        event("未找到可打开的主题入口");
+        ui.toast("无法打开导入页，请手动进入小米主题壁纸");
+        break;
+    }
   }
 
   void debugControls(LinearLayout box) {
@@ -156,7 +185,7 @@ final class ThemePanel {
 
   String report() {
     if(!prefs.getBoolean(DEBUG,false))return "";
-    return "雾时 1.0.0  ·  Android API "+android.os.Build.VERSION.SDK_INT+
+    return "雾时 1.0.1  ·  Android API "+android.os.Build.VERSION.SDK_INT+
         "\nclock_2x4  ·  "+ui.d.layers.size()+" 层\n"+prefs.getString(EVENTS,"尚无导出记录");
   }
 
