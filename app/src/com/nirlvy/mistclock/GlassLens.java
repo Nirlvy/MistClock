@@ -50,7 +50,11 @@ final class GlassLens {
       shade.setColor(0x01263752);
       shade.setShadowLayer(l.shadow*1.18f,0,l.shadow*.36f,
           Color.luminance(ink)>.65f ? 0x06223458 : 0x38203457);
+      // A translucent stem must not pick up its own dark drop shadow.
+      int save=canvas.save();
+      canvas.clipOutPath(shape);
       canvas.drawPath(shape,shade);
+      canvas.restoreToCount(save);
     }
     paint.setStyle(Paint.Style.FILL);
     canvas.drawBitmap(image,null,b,paint);
@@ -103,10 +107,11 @@ final class GlassLens {
       int i=y*w+x,coverage=rgba[i]>>>24;
       if(coverage==0)continue;
       float a=Math.max(0,d[i]-.45f)/bevel;
-      float z=.5f+(.5f-x/(float)w)*dx+(.5f-y/(float)h)*dy;
+      // Let the rim follow the light. Keep the body level across the two stems.
+      float z=.5f+(.5f-(y+.5f)/h)*dy;
       float band=falloff((z-.29f)*3.7f)+.55f*falloff((z-.94f)*5);
-      float alpha=(liquid?.30f:.415f)+(liquid?.12f:.04f)*band;
-      if(!bright)alpha+=.10f;
+      float alpha=(liquid?.36f:.44f)+(liquid?.08f:.035f)*band;
+      if(!bright)alpha+=.17f;
       if(point)alpha*=.88f;
       int rgb=mix(base,0xffffff,shine*band*(bright?.28f:.10f));
       if(a<1.6f && shine>0){
@@ -115,13 +120,13 @@ final class GlassLens {
         float direction=(gx*dx+gy*dy)/(float)Math.sqrt(gx*gx+gy*gy+.001f);
         float direct=Math.max(0,direction);
         float bounce=Math.max(0,-direction);
-        float spec=direct*direct+.83f*bounce*bounce;
+        float spec=direct*direct+.94f*bounce*bounce;
         float edge=falloff((a-.15f)*(liquid?1.75f:1.46f));
         float inside=falloff((a-.63f)*1.25f);
         float glint;
         if(liquid){
           // A directional reflection with a softer counter-light inside the edge.
-          glint=edge*(.6f+.49f*spec)+inside*(.11f+.28f*bounce*bounce);
+          glint=edge*(.6f+.49f*spec)+inside*(.11f+.20f*spec);
           alpha+=shine*(.12f*inside+edge*(.33f+.26f*spec));
         }else{
           glint=edge*(.79f+.13f*spec)+.14f*inside;

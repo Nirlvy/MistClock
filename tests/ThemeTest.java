@@ -66,6 +66,40 @@ public class ThemeTest {
     assertEquals(150,Design.parse(d.json()).desktopZoom);
   }
 
+  @Test public void stretchPreservesCaptionProportionsAndExplicitOverrides() throws Exception {
+    Design d=Styles.all().get(0);
+    Finish.GLASS.apply(d.layers.get(0));
+    Finish.glassVariant(d.layers.get(0),true);
+    for(int width:new int[]{400,580}){
+      d.width=width;
+      ThemeWriter.Frame f=new ThemeWriter.Frame(d);
+      assertTrue(Math.abs(f.sx-f.sy)>.1f);
+      Document doc=xml(unpack(unpack(new ThemeWriter(c,true).build("校准",d,null))
+          .get("clock_2x4")).get("manifest.xml"));
+      assertEquals(3,doc.getElementsByTagName("DateTime").getLength());
+      assertEquals(1,doc.getElementsByTagName("Text").getLength());
+      for(String tag:new String[]{"DateTime","Text"}){
+        NodeList labels=doc.getElementsByTagName(tag);
+        for(int i=0;i<labels.getLength();i++){
+          Element label=(Element)labels.item(i);
+          assertEquals(1,Float.parseFloat(label.getAttribute("scaleX")),.001);
+          assertEquals(1,Float.parseFloat(label.getAttribute("scaleY")),.001);
+        }
+      }
+      Element time=(Element)doc.getElementsByTagName("Image").item(0);
+      assertEquals("0.0",((Element)time.getParentNode()).getAttribute("rotation"));
+      Element last=(Element)doc.getElementsByTagName("Image").item(4);
+      for(String k:new String[]{"w","h","y"})assertEquals(time.getAttribute(k),last.getAttribute(k));
+    }
+    d.layers.get(1).wide=1.16f;
+    d.layers.get(1).stretch=.91f;
+    Document doc=xml(unpack(unpack(new ThemeWriter(c,false).build("手动",d,null))
+        .get("clock_2x4")).get("manifest.xml"));
+    Element label=(Element)doc.getElementsByTagName("DateTime").item(0);
+    assertEquals(1.16,Float.parseFloat(label.getAttribute("scaleX")),.001);
+    assertEquals(.91,Float.parseFloat(label.getAttribute("scaleY")),.001);
+  }
+
   @Test public void allTemplatesAreSelfContained() throws Exception {
     List<String> families=new ArrayList<>();
     for(Design design:Styles.all()) families.add(design.family);

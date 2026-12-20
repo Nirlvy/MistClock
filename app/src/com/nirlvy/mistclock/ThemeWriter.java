@@ -89,6 +89,10 @@ final class ThemeWriter {
       x=(W-d.width*sx)*.5f;
       y=(H-d.height*sy)*.5f;
     }
+
+    // Stretch the layout and the time digits, but keep caption glyphs proportional.
+    float textX(Layer l) { return Design.clock(l.type)?sx:Math.min(sx,sy); }
+    float textY(Layer l) { return Design.clock(l.type)?sy:Math.min(sx,sy); }
   }
 
   static Bitmap thumbnail(Context c,Design d,boolean light,int width) {
@@ -105,7 +109,14 @@ final class ThemeWriter {
     canvas.scale(f.sx,f.sy);
     Data data=new Data(c,d,System.currentTimeMillis());
     data.sampleWeather=SampleWeather.DEFAULT;
-    new Art(c,d,data,light).paint(canvas,false);
+    Art art=new Art(c,d,data,light);
+    canvas.clipRect(0,0,d.width,d.height);
+    for(Layer l:d.layers){
+      int save=canvas.save();
+      canvas.scale(f.textX(l)/f.sx,f.textY(l)/f.sy,l.x,l.y);
+      art.layer(canvas,l);
+      canvas.restoreToCount(save);
+    }
     return bmp;
   }
 
@@ -269,13 +280,14 @@ final class ThemeWriter {
     if(split) exp="substr(formatDate('"+(l.type.startsWith("h")?"HH":"mm")+"',#time_sys,'"+zone+"'),"+
         (l.type.endsWith("1")?0:1)+",1)";
     float fit=art.scale(l);
+    float tx=f.textX(l),ty=f.textY(l);
     String color=String.format(Locale.ROOT,"#%06X",art.ink(l)&0xffffff);
     layout.append("<"+(date?"DateTime":"Text")+attrs("x",0,"y",0,"align","center","alignV","center",
-        "size",l.size*f.sy*fit,"color",color,"fontFamily",family,"bold",l.weight>=550,
-        "shadowRadius",Math.max(0,l.shadow*f.sy),"shadowDy",l.shadow*f.sy*.5f,
+        "size",l.size*ty*fit,"color",color,"fontFamily",family,"bold",l.weight>=550,
+        "shadowRadius",Math.max(0,l.shadow*ty),"shadowDy",l.shadow*ty*.5f,
         "shadowColor",Color.luminance(art.ink(l))>.45f?"#99000000":"#99FFFFFF",
-        "scaleX",f.sx/f.sy*l.wide,"scaleY",l.stretch,"pivotX",0,"pivotY",0,
-        "w",l.maxWidth>0?Float.valueOf(l.maxWidth*f.sy/l.wide):null,"ellipsis",true,
+        "scaleX",tx/ty*l.wide,"scaleY",l.stretch,"pivotX",0,"pivotY",0,
+        "w",l.maxWidth>0?Float.valueOf(l.maxWidth*f.sx*ty/(tx*l.wide)):null,"ellipsis",true,
         "textExp",exp,"text",l.type.equals("colon")?l.format:null,
         "format",date?ThemeFields.dateFormat(l):null,"timeZoneId",zone.isEmpty()?null:"'"+zone+"'")+"/>\n");
   }

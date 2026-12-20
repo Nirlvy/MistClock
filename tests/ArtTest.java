@@ -157,10 +157,35 @@ public class ArtTest {
             Color.alpha(center)>65 && Color.alpha(center)<190);
         assertTrue("lit rim "+maxAlpha,maxAlpha>Color.alpha(center)+32);
         assertTrue(Color.blue(center)>155);
+        if(lightPaper)assertTrue("ice tint "+Integer.toHexString(center),Color.red(center)>=165);
       }
     }
     time.color="#672113";
     assertEquals(0xff672113,new Art(c,d,data,true).ink(time));
+  }
+
+  @Test
+  public void liquidClockStemsStayUpright() {
+    Context context=RuntimeEnvironment.getApplication();
+    Design d=Styles.all().get(0);
+    Design.Layer l=d.layers.get(0);
+    Finish.GLASS.apply(l);
+    Finish.glassVariant(l,true);
+    Art art=new Art(context,d,new Data(context,d,instant(2026,10,26,4,8)),true);
+    for(String value:new String[]{"0","8","7"}){
+      Bitmap b=art.cell(l,value,100,200,318,696);
+      int min=b.getWidth()*2,max=0;
+      for(int row:new int[]{230,261,407,447,500,522}){
+        if(value.equals("7")&&row<500)continue;
+        int left=0,right=b.getWidth()-1;
+        while(left<right&&Color.alpha(b.getPixel(left,row))<90)left++;
+        while(right>left&&Color.alpha(b.getPixel(right,row))<90)right--;
+        assertTrue(right>left);
+        min=Math.min(min,left+right);
+        max=Math.max(max,left+right);
+      }
+      assertTrue(value+" axis drift "+(max-min)*.5f,max-min<=2);
+    }
   }
 
   @Test

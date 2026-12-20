@@ -133,8 +133,14 @@ final class TallDigits implements DigitFace {
       case '7':
         p.moveTo(cap,top);
         p.lineTo(right,top);
-        if(!liquid)p.lineTo(right,h*.15f);
-        p.lineTo(w*.3f,h*.992f-cap);
+        if(liquid){
+          // Turn the diagonal into an upright lower stem under the top bar.
+          p.cubicTo(right,h*.31f,w*.40f,h*.40f,w*.40f,h*.80f);
+          p.lineTo(w*.40f,bottom);
+        }else{
+          p.lineTo(right,h*.15f);
+          p.lineTo(w*.3f,h*.992f);
+        }
         break;
       case '8':
         p.addRoundRect(left,top,right,mid,radius,radius,Path.Direction.CW);

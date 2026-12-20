@@ -196,7 +196,7 @@ final class ThemePanel {
 
   String report() {
     if(!prefs.getBoolean(DEBUG,false))return "";
-    return "雾时 1.0.5  ·  Android API "+android.os.Build.VERSION.SDK_INT+
+    return "雾时 1.0.6  ·  Android API "+android.os.Build.VERSION.SDK_INT+
         "\nclock_2x4  ·  "+ui.d.layers.size()+" 层\n"+prefs.getString(EVENTS,"尚无导出记录");
   }
 
