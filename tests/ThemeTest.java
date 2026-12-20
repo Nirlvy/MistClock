@@ -69,7 +69,7 @@ public class ThemeTest {
   @Test public void allTemplatesAreSelfContained() throws Exception {
     List<String> families=new ArrayList<>();
     for(Design design:Styles.all()) families.add(design.family);
-    assertEquals(Arrays.asList("小米 HyperOS","雾时 · 澄光玻璃","华为 HarmonyOS","荣耀 MagicOS",
+    assertEquals(Arrays.asList("小米 HyperOS","华为 HarmonyOS","荣耀 MagicOS",
         "vivo OriginOS","OPPO ColorOS","一加 OxygenOS","苹果 iOS","三星 One UI","谷歌 Pixel"),families);
     assertFalse(Arrays.asList(PreviewActivity.FILTERS).contains("场景"));
     for(Design d:Styles.all()) {
@@ -114,7 +114,7 @@ public class ThemeTest {
   }
 
   @Test public void crystalTimeIsDynamicAndSecondsStillWorkAfterGalleryCleanup() throws Exception {
-    Design d=Styles.all().get(1);
+    Design d=Styles.all().get(6);
     d.layers.get(0).format="HH:mm:ss";
     d.layers.get(0).stretch=1.15f;
     Map<String,byte[]> archive=unpack(unpack(new ThemeWriter(c,false).build("澄光",d,null)).get("clock_2x4"));
@@ -123,6 +123,36 @@ public class ThemeTest {
     assertEquals(8,doc.getElementsByTagName("Image").getLength());
     for(int k=0;k<=9;k++)assertTrue(archive.containsKey("ws1_"+k+".png"));
     assertTrue(new String(archive.get("manifest.xml"),"UTF-8").contains("int(#second%10)"));
+  }
+
+  @Test public void allEightFinishesSurviveRoundTripAndUseLiveTime() throws Exception {
+    Set<String> labels=new LinkedHashSet<>();
+    List<byte[]> glyphs=new ArrayList<>();
+    for(Finish finish:Finish.values()){
+      Design d=Styles.all().get(0);
+      labels.add(finish.label);
+      finish.apply(d.layers.get(0));
+      d=Design.parse(d.json());
+      assertTrue(finish.selected(d.layers.get(0)));
+      Map<String,byte[]> a=unpack(unpack(new ThemeWriter(c,false).build("测试",d,null)).get("clock_2x4"));
+      String xml=new String(a.get("manifest.xml"),"UTF-8");
+      for(String part:new String[]{"M月d日","EEE","N月e","weatherData/4/","int(#hour24/10)","int(#minute%10)"})
+        assertTrue(finish.name()+part,xml.contains(part));
+      assertEquals(5,xml(a.get("manifest.xml")).getElementsByTagName("Image").getLength());
+      byte[] eight=a.get("ws1_8.png");
+      assertNotNull(eight);
+      for(byte[] old:glyphs)assertFalse(finish.name(),Arrays.equals(old,eight));
+      glyphs.add(eight);
+      if(finish==Finish.DUO) {
+        assertTrue(xml.contains("ws1_b"));
+        for(int i=0;i<10;i++){
+          byte[] minute=a.get("ws1_b"+i+".png");
+          assertNotNull(minute);
+          assertFalse(Arrays.equals(minute,a.get("ws1_"+i+".png")));
+        }
+      }
+    }
+    assertEquals(Arrays.asList("纯色","玻璃","双色","流彩","镂空","浮雕","雅致","点阵"),new ArrayList<>(labels));
   }
 
   @Test public void conditionalLayoutAndEscaping() throws Exception {

@@ -41,7 +41,7 @@ public class ArtTest {
   public void templates() throws Exception {
     Context c = RuntimeEnvironment.getApplication();
     List<Design> designs = Styles.all();
-    assertEquals(10,designs.size());
+    assertEquals(9,designs.size());
     HashSet<String> names = new HashSet<>();
     int cols = 4, rows = (designs.size() + cols - 1) / cols, w = 400, h = 212;
     Bitmap collage = Bitmap.createBitmap(cols * w, rows * h, Bitmap.Config.ARGB_8888);
@@ -98,10 +98,10 @@ public class ArtTest {
   @Test
   public void tallClockHasTransparentCountersAndIndependentDigits() throws Exception {
     Context c=RuntimeEnvironment.getApplication();
-    Design d=Styles.all().get(1);
+    Design d=Styles.all().get(6);
     Design.Layer time=d.layers.get(0);
     assertEquals("tall",time.font);
-    assertEquals("crystal",time.material);
+    assertEquals("glass",time.material);
     Data values=new Data(c,d,instant(2026,10,26,2,8));
     Art art=new Art(c,d,values,false);
     Bitmap sample=Bitmap.createBitmap(1000,530,Bitmap.Config.ARGB_8888);

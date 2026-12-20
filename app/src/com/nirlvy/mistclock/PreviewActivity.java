@@ -336,7 +336,7 @@ public final class PreviewActivity extends Ui {
   }
 
   boolean lightPaper() {
-    return d.wallpaper.isEmpty() ? wall != 3 && wall != 4 : bright;
+    return d.wallpaper.isEmpty() ? wall == 5 : bright;
   }
 
   Art art(Design a) {
@@ -473,7 +473,7 @@ public final class PreviewActivity extends Ui {
     list.removeIf(
         a -> {
           boolean foreign = a.family.matches("^(苹果|三星|谷歌) .*");
-          return filter.equals("国内") && (foreign || a.family.startsWith("雾时"))
+          return filter.equals("国内") && foreign
               || filter.equals("海外") && !foreign
               || filter.equals("收藏") && !star(a)
               || filter.equals("最近") && !prefs().contains("recent/" + tag(a))
@@ -505,7 +505,8 @@ public final class PreviewActivity extends Ui {
       if (i % 2 == 0) row = block(content, box(H), 9);
       final Design a = list.get(i);
       boolean yes = tag(d).equals(tag(a));
-      final int palette = a.family.startsWith("雾时") ? 3 : (templates.indexOf(a) + 6) % 6;
+      int preset=templates.indexOf(a);
+      final int palette=preset<0?0:new int[]{0,5,4,3,2,4,0,5,1}[preset];
       LinearLayout tile = add(row, box(V), 0, W, 1, 0, (i % 2) * 10);
       GradientDrawable bg = bg(WHITE, 18);
       if (yes) bg.setStroke(px(2), BLUE);
@@ -534,7 +535,7 @@ public final class PreviewActivity extends Ui {
                             PreviewActivity.this,
                             a,
                             LocalDate.now()
-                                .atTime(10, 8)
+                                .atTime(2, 8)
                                 .atZone(ZoneId.systemDefault())
                                 .toInstant()
                                 .toEpochMilli());
@@ -542,7 +543,7 @@ public final class PreviewActivity extends Ui {
                     Design miniature = a.copy();
                     miniature.wallpaper = "";
                     painter =
-                        new Art(PreviewActivity.this, miniature, t, palette != 3 && palette != 4);
+                        new Art(PreviewActivity.this, miniature, t, palette == 5);
                   }
                   painter.paint(c, false);
                   c.restoreToCount(hold);
@@ -1305,10 +1306,56 @@ public final class PreviewActivity extends Ui {
     s.show();
   }
 
-  static final String MATERIALS = "solid|glass|frost|gradient|outline|neon|metal|photo",
-      MAT = "纯色|玻璃|磨砂|渐变|镂空|霓虹|金属|壁纸玻璃";
-  static final String FONTS = "system|round|tall|thin|black|mono|serif|condensed|import",
-      FONT = "系统默认|柔圆数字|长圆数字|纤细|特粗|等宽|衬线|窄体|导入字体";
+  private final EnumMap<Finish,Bitmap> finishSwatches=new EnumMap<>(Finish.class);
+
+  void resizeWidth(Layer l,float width) {
+    // Keep the same fit factor as the drag handle, even for a capped label.
+    if(l.maxWidth>0){
+      Art preview=art(d);
+      float base=preview.scale(l)<1?l.maxWidth:preview.bounds(l).width();
+      float desired=base*width/l.wide;
+      l.maxWidth=Math.min(d.width,preview.scale(l)<1?desired:Math.max(l.maxWidth,desired));
+    }
+    l.wide=width;
+  }
+
+  private void sizeControls(LinearLayout p,Layer l) {
+    RectF b=art(d).bounds(l);
+    float roomX=2*Math.min(l.x,d.width-l.x)-10,roomY=2*Math.min(l.y,d.height-l.y)-10;
+    float maxX=l.wide*Math.max(1,roomX/b.width());
+    float maxY=l.stretch*Math.max(1,roomY/b.height());
+    adjust(p,"数字宽度",l.wide*100,20,Math.min(400,Math.round(maxX*100)),"%",q->resizeWidth(l,q/100f));
+    adjust(p,"数字高度",l.stretch*100,20,Math.min(400,Math.round(maxY*100)),"%",q->l.stretch=q/100f);
+  }
+
+  private void appearanceTiles(LinearLayout box, Layer layer) {
+    Finish[] choices=Finish.values();
+    for(int i=0;i<choices.length;i+=4) {
+      LinearLayout row=block(box,box(H),6);
+      for(int col=0;col<4;col++) {
+        Finish finish=choices[i+col];
+        boolean active=finish.selected(layer);
+        LinearLayout tile=add(row,box(V),0,W,1,0,col==0?0:5);
+        tile.setContentDescription("外观 "+finish.label);
+        tile.setSelected(active);
+        ImageView image=add(tile,new ImageView(this),F,51);
+        pad(image,3,3);
+        GradientDrawable edge=bg(WHITE,13);
+        if(active)edge.setStroke(px(2),BLUE);
+        image.setBackground(edge);
+        image.setScaleType(ImageView.ScaleType.FIT_XY);
+        image.setImageBitmap(finishSwatches.computeIfAbsent(finish,k->k.swatch(this)));
+        TextView label=add(tile,text(finish.label,12,active?BLUE:SUB,active),F,22);
+        label.setGravity(Gravity.CENTER);
+        click(tile,()->change(()->{
+          for (Layer item:marked()) if(Design.clock(item.type)) finish.apply(item);
+        }));
+      }
+    }
+  }
+
+  static final String FONTS = "system|round|tall|matrix|thin|black|mono|serif|condensed|import",
+      FONT = "系统默认|柔圆数字|长圆数字|点阵数字|纤细|特粗|等宽|衬线|窄体|导入字体";
   static final String ACTIONS = "edit|clock|calendar|weather|none|app",
       ACT = "打开雾时|闹钟|日历|小米天气|不操作|指定应用";
   static final String WHEN = "always|day|night|weekday|weekend|rain|dry",
@@ -1353,60 +1400,25 @@ public final class PreviewActivity extends Ui {
     LinearLayout p = card(content);
     if (inspector == 0) {
       if(Design.clock(l.type)){
-        line(p,"澄光玻璃","crystal".equals(l.material)&&"tall".equals(l.font)?"已选 · 长圆数字":"套用长圆数字",()->change(()->{
-          l.material="crystal";
-          l.font="tall";
-          l.fontFile="";
-          l.weight=505;
-          l.shine=1;
-          l.stroke=0;
-          l.shadow=2.5f;
-          l.gradient=97;
-        }));
+        appearanceTiles(p,l);
+        if(!l.locked)sizeControls(p,l);
       }
-      String[] keys = MATERIALS.split("\\|"), labels = MAT.split("\\|");
-      for (int i = 0; i < 2; i++) {
-        LinearLayout r = block(p, box(H), 5);
-        for (int j = 0; j < 4; j++) {
-          final String key = keys[4 * i + j];
-          boolean active = key.equals(l.material);
-          TextView v = text(labels[4 * i + j], 12, active ? WHITE : TEXT, true);
-          v.setGravity(Gravity.CENTER);
-          shape(v, active ? BLUE : GRAY, 13);
-          add(r, v, 0, 38, 1, 0, j == 0 ? 0 : 5);
-          click(
-              v,
-              () -> {
-                if (key.equals("photo") && d.wallpaper.isEmpty()) {
-                  toast("请先选择参考壁纸");
-                  paper();
-                  return;
-                }
-                change(
-                    () -> {
-                      l.material = key;
-                      if (key.equals("outline") && l.stroke == 0) l.stroke = 1;
-                    });
-              });
-        }
-      }
-      colorLine(p, "文字颜色", l.color, true, v -> l.color = v);
-      if ("gradient".equals(l.material) || "metal".equals(l.material) || "neon".equals(l.material))
-        colorLine(p, "第二色", l.color2, false, v -> l.color2 = v);
-      if ("auto".equals(l.color)) line(p, "自动配色", named(d.ink, INKS, INK_NAMES), this::inkMenu);
-      adjust(p, "字号", l.size, 5, 220, "", q -> l.size = q);
-      adjust(p, "字重", l.weight / 10, 10, 100, "0", q -> l.weight = q * 10);
-      adjust(p, "不透明度", l.alpha * 100, 0, 100, "%", q -> l.alpha = q / 100f);
-      if (!"solid".equals(l.material) && !"outline".equals(l.material)) {
-        adjust(p, "光线角度", l.gradient, 0, 360, "°", q -> l.gradient = q);
-        adjust(p, "高光", l.shine * 100, 0, 100, "%", q -> l.shine = q / 100f);
-        if (l.material.equals("photo") || l.material.equals("frost"))
-          adjust(p, "模糊半径", l.blur, 0, 24, "", q -> l.blur = q);
-      }
-      adjust(p, "描边", l.stroke, 0, 10, "", q -> l.stroke = q);
-      adjust(p, "阴影", l.shadow, 0, 18, "", q -> l.shadow = q);
-      line(p, "字体", named(l.font, FONTS, FONT), () -> fonts(l));
-
+      adjust(p,"不透明度",l.alpha*100,0,100,"%",q->l.alpha=q/100f);
+      if(Design.clock(l.type)&&(!l.zone.isEmpty()||!d.zone.isEmpty()||ThemeWriter.digits(l)==null))
+        note(p,"这个时区或格式使用桌面系统字体。选择本地 24 小时时间 HH:mm 可完整导出数字外观。");
+      colorLine(p,"文字颜色",l.color,true,v->l.color=v);
+      if(Arrays.asList("flow","duo","gradient","metal","neon").contains(l.material))
+        colorLine(p,"第二色",l.color2,false,v->l.color2=v);
+      if("auto".equals(l.color))line(p,"自动配色",named(d.ink,INKS,INK_NAMES),this::inkMenu);
+      adjust(p,"字号",l.size,5,220,"",q->l.size=q);
+      adjust(p,"字重",l.weight/10,10,100,"0",q->l.weight=q*10);
+      if(Finish.GLASS.selected(l)||Arrays.asList("relief","flow","gradient","metal","frost").contains(l.material))
+        adjust(p,"光线角度",l.gradient,0,360,"°",q->l.gradient=q);
+      if(Finish.GLASS.selected(l)||"relief".equals(l.material))
+        adjust(p,"高光",l.shine*100,0,100,"%",q->l.shine=q/100f);
+      adjust(p,"描边",l.stroke,0,10,"",q->l.stroke=q);
+      adjust(p,"阴影",l.shadow,0,18,"",q->l.shadow=q);
+      line(p,"字体",named(l.font,FONTS,FONT),()->fonts(l));
     } else if (inspector == 1) {
       line(p, "字体", named(l.font, FONTS, FONT), () -> fonts(l));
       line(p, "导入本地字体", "TTF / OTF", () -> chooseFile(FONT_PICK));
@@ -1518,7 +1530,7 @@ public final class PreviewActivity extends Ui {
     String[] keys = FONTS.split("\\|"), names = FONT.split("\\|");
     for (int i = 0; i < keys.length - 1; i++) {
       String key = keys[i];
-      if("tall".equals(key)&&!Design.clock(l.type)) continue;
+      if(("matrix".equals(key)||"tall".equals(key))&&!Design.clock(l.type))continue;
       Layer q = l.copy();
       q.font = key;
       q.weight = key.equals("thin") ? 250 : key.equals("black") ? 900 : 500;
@@ -2267,10 +2279,10 @@ public final class PreviewActivity extends Ui {
     note(s.body, "用浅色、深色两张参考底图模拟系统的明暗判断。固定字色会保留。");
     Design a = d.copy();
     a.wallpaper = "";
-    for (int index : new int[] {0, 4}) {
+    for (int index : new int[] {5, 4}) {
       View splitView =
           new View(this) {
-            final Art draw = new Art(PreviewActivity.this, a, data(a), index == 0);
+            final Art draw = new Art(PreviewActivity.this, a, data(a), index == 5);
 
             @Override
             protected void onDraw(Canvas c) {
@@ -2435,7 +2447,7 @@ public final class PreviewActivity extends Ui {
     line(g, "规则预览", "", this::rulePreview);
     LinearLayout w = card(content);
     line(w, "导入与备份", "我的作品", this::designMenu);
-    line(w, "使用说明", "雾时 1.0.2", this::help);
+    line(w, "使用说明", "雾时 1.0.3", this::help);
     theme.debugControls(w);
     line(w, "数据和开源许可", "", this::licenses);
   }

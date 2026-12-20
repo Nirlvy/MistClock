@@ -8,6 +8,7 @@ import android.graphics.*;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import java.util.ArrayList;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -130,6 +131,47 @@ public class StudioTest {
     assertEquals(x, dest.layers.get(0).x, .01f);
     assertEquals(a.d.dark, dest.dark);
     assertEquals(a.d.light, dest.light);
+  }
+
+  @Test public void selectGlassOnXiaomiKeepsCalendarAndWeather() throws Exception {
+    a.load(a.templates.get(0));
+    a.go(2);
+    render("finishes");
+    String before=a.d.json();
+    ArrayList<View> tiles=new ArrayList<>();
+    a.content.findViewsWithText(tiles,"外观 玻璃",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+    assertEquals(1,tiles.size());
+    tiles.get(0).performClick();
+    render("xiaomi-glass");
+    assertEquals("glass",a.selected().material);
+    assertEquals("tall",a.selected().font);
+    Design original=Design.parse(before);
+    assertEquals(5,a.d.layers.size());
+    for(int i=1;i<5;i++){
+      Design.Layer layer=a.d.layers.get(i);
+      assertEquals(original.layers.get(i).uid,layer.uid);
+      assertEquals(original.layers.get(i).y,layer.y,0);
+      assertFalse(RectF.intersects(a.canvas.art.bounds(layer),a.canvas.art.bounds(a.selected())));
+    }
+    a.undo.performClick();
+    assertEquals(before,a.d.json());
+  }
+
+  @Test public void glassWidthSliderKeepsHeightAtTheWidthLimit() {
+    a.load(a.templates.get(0));
+    Design.Layer l=a.selected();
+    Finish.GLASS.apply(l);
+    for(int cap:new int[]{368,245}){
+      l.maxWidth=cap;
+      l.wide=1.26f;
+      RectF initial=a.art(a.d).bounds(l);
+      a.resizeWidth(l,1.36f);
+      RectF wider=a.art(a.d).bounds(l);
+      assertTrue(wider.width()>initial.width()+12);
+      assertEquals(initial.height(),wider.height(),.5f);
+      a.resizeWidth(l,.8f);
+      assertEquals(initial.height(),a.art(a.d).bounds(l).height(),.5f);
+    }
   }
 
   @Test

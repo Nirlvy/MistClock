@@ -183,7 +183,7 @@ final class ThemeWriter {
     layout.append(buttons).append("</Group>\n");
   }
 
-  private static String digits(Layer l) {
+  static String digits(Layer l) {
     switch(l.type) {
       case "h1":return "A";
       case "h2":return "B";
@@ -227,8 +227,11 @@ final class ThemeWriter {
     float cell=digit+margin*2, height=l.size*1.1f+margin*2;
     int px=Math.max(16,Math.min(768,Math.round(cell*sx*1.2f)));
     int py=Math.max(16,Math.min(880,Math.round(height*sy*1.2f)));
-    if(pattern.matches("(?s).*[A-F].*"))
+    boolean duo="duo".equals(l.material);
+    if(pattern.matches(duo?"(?s).*[AB].*":"(?s).*[A-F].*"))
       for(int k=0;k<=9;k++) store(prefix+k+".png",art.cell(l,""+k,cell,height,px,py));
+    if(duo && pattern.matches("(?s).*[C-F].*"))
+      for(int k=0;k<=9;k++) store(prefix+"b"+k+".png",art.cell(l,""+k,cell,height,px,py,true));
     for(int i=0;i<lines.length;i++) {
       float cursor=-widths[i]/2;
       for(char ch:lines[i].toCharArray()) {
@@ -239,7 +242,7 @@ final class ThemeWriter {
           if(index<0) {
             src=prefix+"p"+(int)ch+".png";
             if(!resources.containsKey(src)) store(src,art.cell(l,""+ch,cell,height,px,py));
-          } else expr="'"+prefix+"'+("+expressions[index]+")+'.png'";
+          } else expr="'"+prefix+(duo&&index>=2?"b":"")+"'+("+expressions[index]+")+'.png'";
           layout.append("<Image"+attrs("x",(cursor+w/2-cell/2)*sx,
               "y",((i-(lines.length-1)*.5f)*l.size*l.lineSpacing-height/2)*sy,"w",cell*sx,
               "h",height*sy,"src",src,"srcExp",expr)+"/>\n");

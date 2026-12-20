@@ -75,21 +75,25 @@ final class Art {
     switch (d.family) {
       case "小米 HyperOS":
         shift(45, true, 36, 88, 166, 243);
+        shift(26, true, 36, 88, 166, 243);
         break;
       case "vivo OriginOS":
         shift(276, false, 23, 58, 103);
         break;
       case "一加 OxygenOS":
         shift(165, true, 32, 83, 172);
+        shift(174, true, 61, 83, 172);
         break;
       case "中兴 MyOS":
         shift(83, false, 9, 71, 122);
         break;
       case "三星 One UI":
         shift(157, true, 16, 85, 198);
+        shift(176, true, 36, 84, 188);
         break;
       case "谷歌 Pixel":
         shift(287, false, 17, 70, 108);
+        shift(287, false, 17, 64, 105);
         break;
       case "场景 通勤":
         for (Layer l : d.layers)
@@ -224,7 +228,7 @@ final class Art {
     final Paint paint = new Paint(FLAGS);
     final String[] lines;
     final String mark;
-    final TallDigits tall;
+    final DigitFace digits;
     float markWidth, textOffset;
     final boolean shown;
     final float step;
@@ -251,8 +255,9 @@ final class Art {
       paint.setFontFeatureSettings("tnum");
       paint.setHinting(Paint.HINTING_OFF);
       step = l.size * l.lineSpacing;
-      tall="tall".equals(l.font) && Design.clock(l.type) && TallDigits.supports(text)
-          ? new TallDigits(l) : null;
+      digits=Design.clock(l.type) && TallDigits.supports(text)
+          ? "matrix".equals(l.font) ? new MatrixDigits(l)
+          : "tall".equals(l.font) ? new TallDigits(l) : null : null;
       Rect ink = new Rect();
       int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
       w = 1;
@@ -267,10 +272,10 @@ final class Art {
       if (!mark.isEmpty()) w = lines[0].isEmpty() ? markWidth : w + textOffset * 2;
       h = Math.max(markWidth, Math.max(1, maxY - minY));
       oy = -(maxY + minY) / 2f;
-      if(tall!=null){
+      if(digits!=null){
         w=1;
-        for(String line:lines)w=Math.max(w,tall.width(line));
-        h=l.size+(lines.length-1)*step;
+        for(String line:lines)w=Math.max(w,digits.width(line));
+        h=digits.height()+(lines.length-1)*step;
         oy=-(lines.length-1)*step/2;
       }
       fit = l.maxWidth > 0 ? Math.min(1, l.maxWidth / Math.max(1, w * l.wide)) : 1;
@@ -298,11 +303,15 @@ final class Art {
 
   float advance(Layer l, String digit) {
     Run r=run(l);
-    return r.tall==null?r.paint.measureText(digit):r.tall.width(digit);
+    return r.digits==null?r.paint.measureText(digit):r.digits.width(digit);
   }
 
   // Draw a single clock cell with the editor's own shader, font and baseline.
   Bitmap cell(Layer l, String digit, float width, float height, int pixels, int rows) {
+    return cell(l,digit,width,height,pixels,rows,false);
+  }
+
+  Bitmap cell(Layer l,String digit,float width,float height,int pixels,int rows,boolean secondary) {
     Run r = run(l);
     Bitmap result = Bitmap.createBitmap(pixels, rows, Bitmap.Config.ARGB_8888);
     Canvas canvas = new Canvas(result);
@@ -310,7 +319,8 @@ final class Art {
     canvas.scale(pixels / width, rows / height);
     Rect bounds = new Rect();
     r.paint.getTextBounds("08", 0, 2, bounds);
-    glyph(canvas, r, l, digit, 0, r.tall==null?-(bounds.top+bounds.bottom)/2f:0, ink(l));
+    glyph(canvas, r, l, digit, 0, r.digits==null?-(bounds.top+bounds.bottom)/2f:0,
+        secondary?parse(l.color2,ink(l)):ink(l));
     return result;
   }
 
@@ -408,7 +418,20 @@ final class Art {
       String line = r.lines[i];
       if (line.isEmpty()) continue;
       float y = r.oy + i * r.step;
-      if (!split || line.length() > 96 || r.tall!=null) {
+      if ("duo".equals(l.material) && Design.clock(l.type)) {
+        int pivot=line.indexOf(':');
+        if(pivot<0) pivot=line.length()>=4?1:line.length()-1;
+        if(l.type.equals("minute")||l.type.equals("m1")||l.type.equals("m2")||
+            l.type.equals("second")||i>0)pivot=-1;
+        float cursor=-r.paint.measureText(line)/2;
+        for(int j=0;j<line.length();j++){
+          String ch=line.substring(j,j+1);
+          float advance=r.paint.measureText(ch);
+          glyph(canvas,r,l,ch,cursor+advance/2,y,
+              j>pivot&&!ch.equals(":")?parse(l.color2,color):color);
+          cursor+=advance;
+        }
+      } else if (!split || line.length() > 96 || r.digits!=null) {
         glyph(canvas, r, l, line, r.textOffset, y, color);
       } else {
         // Grapheme boundaries keep emoji, marks and surrogate pairs intact.
@@ -495,7 +518,7 @@ final class Art {
   }
 
   private void drawInk(Canvas c, Run r, String s, float x, float y, Paint brush) {
-    if(r.tall!=null)r.tall.draw(c,s,x,y,brush);
+    if(r.digits!=null)r.digits.draw(c,s,x,y,brush);
     else if (!r.mark.isEmpty() && r.mark.equals(s))
       WeatherMark.draw(c, s.charAt(0), x, y, r.markWidth, brush);
     else c.drawText(s, x, y, brush);
@@ -512,17 +535,28 @@ final class Art {
     float gleam = clamp(l.shine, 0, 1);
     float line = clamp(l.size * .012f, .45f, 2);
     String material = l.material;
-    boolean glass = "glass".equals(material), frost = "frost".equals(material);
+    boolean frost = "frost".equals(material);
     boolean outline = "outline".equals(material), neon = "neon".equals(material);
     boolean safeguard = d.contrast && l.size * r.fit < 26;
     p.setColor(ink);
-    if ("crystal".equals(material)) {
+    if (Finish.GLASS.selected(l)) {
       crystal(c,r,l,s,x,y,ink,gleam);
       return;
+    } else if ("flow".equals(material)) {
+      p.setShader(shade(r,l,light
+          ?new int[]{0xffffefd6,0xffffbcd5,0xffd4c9ff,second}
+          :new int[]{ink,0xff7955ae,0xffbc4772,mix(second,ink,.48f)},null));
+    } else if ("relief".equals(material)) {
+      Paint relief=new Paint(r.paint);
+      relief.setColor(0x40304766);
+      float depth=l.size*(.018f+.027f*gleam);
+      for(int i=6;i>0;i--)drawInk(c,r,s,x+depth*i/10,y+depth*i/6,relief);
+      p.setShader(shade(r,l,new int[]{mix(ink,Color.WHITE,.35f),ink,
+          mix(ink,0xff223c63,.31f),mix(ink,Color.WHITE,.23f)},null));
     } else if (outline) {
       p.setStyle(Paint.Style.STROKE);
       p.setStrokeWidth(l.stroke > 0 ? l.stroke : line * 1.6f);
-    } else if (glass || frost || "photo".equals(material)) {
+    } else if (frost || "photo".equals(material)) {
       Shader ref = texture(l, r);
       if (ref != null) {
         p.setShader(ref);
@@ -530,21 +564,12 @@ final class Art {
         drawInk(c, r, s, x, y, p);
         p.setShader(null);
       }
-      if (glass || frost || ref == null) {
+      if (frost || ref == null) {
         int hi = mix(ink, Color.WHITE, gleam * (light ? .72f : .28f));
         int low = mix(ink, light ? 0xff9bafcd : 0xff171526, gleam * .73f);
-        int sheen = mix(ink, light ? 0xfff6faff : 0xffb7adcc, gleam * .78f);
-        int[] glassRamp = {hi, ink, low, sheen, ink, hi};
         int[] frostRamp = {hi, ink, low, ink, hi};
-        p.setShader(
-            shade(
-                r,
-                l,
-                glass ? glassRamp : frostRamp,
-                glass
-                    ? new float[] {0, .22f, .45f, .53f, .82f, 1}
-                    : new float[] {0, .24f, .5f, .82f, 1}));
-        a *= safeguard ? .96f : glass ? .77f : .91f;
+        p.setShader(shade(r,l,frostRamp,new float[]{0,.24f,.5f,.82f,1}));
+        a *= safeguard ? .96f : .91f;
       } else {
         p.setColor(ink);
         a *= safeguard ? .60f : .10f;
@@ -582,7 +607,7 @@ final class Art {
       p.setShadowLayer(
           l.shadow, 0, Math.min(2, l.shadow * .64f), opacity(0xff201832, light ? .39f : .25f));
     drawInk(c, r, s, x, y, p);
-    if ((glass || frost) && gleam > 0) {
+    if (frost && gleam > 0) {
       Paint rim = new Paint(r.paint);
       rim.setStyle(Paint.Style.STROKE);
       rim.setStrokeJoin(Paint.Join.ROUND);
@@ -594,7 +619,7 @@ final class Art {
               l,
               new int[] {glint, muted, glint, muted, glint},
               new float[] {0, .38f, .49f, .76f, 1}));
-      rim.setAlpha(Math.round(255 * gleam * (frost ? .54f : 1)));
+      rim.setAlpha(Math.round(255 * gleam * .54f));
       drawInk(c, r, s, x, y, rim);
     }
   }

@@ -5,7 +5,7 @@ import com.nirlvy.mistclock.Design.Layer;
 
 /** A tabular clock face. Build the contours in their stretched dimensions so
  * stems and circular caps keep the same thickness when the aspect ratio changes. */
-final class TallDigits {
+final class TallDigits implements DigitFace {
   private final Layer l;
   private final Path[] paths=new Path[12];
 
@@ -19,13 +19,15 @@ final class TallDigits {
     return l.size*(ch==':' || ch=='.' || ch==' ' ? .214f : .444f);
   }
 
-  float width(String text){
+  public float height(){return l.size;}
+
+  public float width(String text){
     float w=0;
     for(int i=0;i<text.length();i++)w+=advance(text.charAt(i))+l.spacing;
     return text.isEmpty()?0:w-l.spacing;
   }
 
-  void draw(Canvas canvas,String text,float x,float y,Paint paint){
+  public void draw(Canvas canvas,String text,float x,float y,Paint paint){
     float cursor=x-width(text)/2;
     for(int i=0;i<text.length();i++){
       char ch=text.charAt(i);

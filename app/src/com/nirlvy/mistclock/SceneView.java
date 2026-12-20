@@ -29,50 +29,23 @@ final class SceneView extends View {
   }
 
   static final int[][] COLORS = {
-    {0xfffff5eb, 0xfff5dcdf, 0xffcbbdda, 0xffecbcb0},
-    {0xffdfeeff, 0xffc6dcff, 0xffb6bcf0, 0xffe2daf6},
-    {0xffdff9f6, 0xffd6ebdb, 0xff9bcbc3, 0xffb9d9ed},
-    {0xff2a3457, 0xff49466b, 0xff786082, 0xff252740},
-    {0xff181b30, 0xff263550, 0xff364f61, 0xff182035},
-    {0xfffaf6f5, 0xffe5e5f3, 0xffd9d9e5, 0xffe2d3ce}
+    {0xff94aac4,0xffad9dbc,0xff5d86b6},
+    {0xfff8cea6,0xffeea6a1,0xffdc7f69},
+    {0xff69959f,0xff559b93,0xff185862},
+    {0xff272e4a,0xff61648b,0xff283155},
+    {0xff181d31,0xff42506b,0xff172237},
+    {0xfff5eee6,0xffe7dfea,0xffc2cde3}
   };
 
-  static void wall(Canvas c, float w, float h, int style) {
-    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    int[] t = COLORS[style % COLORS.length];
-    int save = c.save();
-    c.scale(w / 400, h / 212);
-    p.setShader(new LinearGradient(10, 0, 315, 220, t[0], t[1], Shader.TileMode.CLAMP));
-    c.drawRect(0, 0, 400, 212, p);
-    for (int i = 0; i < 3; i++) {
-      Path path = new Path();
-      path.moveTo(-20, 205 + 42 * i);
-      path.cubicTo(114 + 11 * i, 172, 98 + i * 86, 32 + i * 58, 248 + i * 47, 22 + i * 63);
-      path.quadTo(343 + i * 57, 15 + i * 62, 377 + 65 * i, -50 + i * 30);
-      path.lineTo(540, 226);
-      path.lineTo(-20, 256);
-      path.close();
-      p.setShader(
-          new LinearGradient(
-              100,
-              212,
-              321,
-              22,
-              new int[] {t[2], i == 0 ? t[1] : t[3], i == 2 ? t[3] : t[2]},
-              null,
-              Shader.TileMode.CLAMP));
-      p.setStyle(Paint.Style.FILL);
-      p.setAlpha(i == 0 ? 115 : 155);
-      c.drawPath(path, p);
-      p.setShader(null);
-      p.setColor(0x82ffffff);
-      p.setStyle(Paint.Style.STROKE);
-      p.setStrokeWidth(i == 0 ? 1.8f : 1);
-      c.drawPath(path, p);
-    }
-    c.restoreToCount(save);
+  static void wall(Canvas c,float w,float h,int style) {
+    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    int[] t=COLORS[style%COLORS.length];
+    p.setShader(new LinearGradient(w*.25f,0,w*.72f,h,t,null,Shader.TileMode.CLAMP));
+    c.drawRect(0,0,w,h,p);
+    p.setShader(new LinearGradient(0,0,w*.53f,h,
+        new int[]{0x44ffffff,0x00193451,0x0f20386a,0x24fff7ec,0x00193451},null,Shader.TileMode.MIRROR));
+    c.drawRect(0,0,w,h,p);
   }
-
   void map() {
     Design d = owner.d;
     scale = Math.max(.01f, Math.min(getWidth() / d.width, getHeight() / d.height));
