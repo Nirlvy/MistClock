@@ -60,7 +60,7 @@ jobs:
           unzip -tq "$apk"
           "$tools/zipalign" -c 4 "$apk"
           "$tools/aapt" dump badging "$apk" > badging
-          grep -F "package: name='com.nirlvy.mistclock' versionCode='16' versionName='1.0.3'" badging
+          grep -F "package: name='com.nirlvy.mistclock' versionCode='17' versionName='1.0.4'" badging
           if grep -q 'application-debuggable' badging; then exit 1; fi
       - name: Sign and verify
         shell: bash
@@ -73,7 +73,7 @@ jobs:
           key=$(mktemp)
           trap 'rm -f "$key"' EXIT
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          apk=MistClock-1.0.3.apk
+          apk=MistClock-1.0.4.apk
           printf '%s' "$KEYSTORE" | tr -d '\r\n' | base64 -d > "$key"
           unset KEYSTORE
           export STORE_PASS="${STORE_PASS%$'\r'}"
@@ -94,6 +94,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: MistClock-release
-          path: MistClock-1.0.3.apk
+          path: MistClock-1.0.4.apk
           if-no-files-found: error
           retention-days: 14

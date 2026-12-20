@@ -144,6 +144,7 @@ public class StudioTest {
     tiles.get(0).performClick();
     render("xiaomi-glass");
     assertEquals("glass",a.selected().material);
+    assertEquals("auto",a.selected().color);
     assertEquals("tall",a.selected().font);
     Design original=Design.parse(before);
     assertEquals(5,a.d.layers.size());
@@ -155,6 +156,31 @@ public class StudioTest {
     }
     a.undo.performClick();
     assertEquals(before,a.d.json());
+  }
+
+  @Test public void glassVariantPreservesEditsAndCanBeUndone() throws Exception {
+    a.load(a.templates.get(0));
+    Finish.GLASS.apply(a.selected());
+    a.selected().wide=1.14f;
+    a.selected().stretch=.96f;
+    a.selected().color="#B3DAFF";
+    a.go(2);
+    render(null);
+    String before=a.d.json();
+    for(String variant:new String[]{"iOS · 液态","HyperOS · 柔光"}){
+      ArrayList<View> toggles=new ArrayList<>();
+      a.content.findViewsWithText(toggles,variant,View.FIND_VIEWS_WITH_TEXT);
+      assertEquals(1,toggles.size());
+      toggles.get(0).performClick();
+      render(null);
+      assertEquals(variant.startsWith("iOS")?"liquid":"glass",a.selected().material);
+      assertEquals(1.14f,a.selected().wide,.0001f);
+      assertEquals(.96f,a.selected().stretch,.0001f);
+      assertEquals("#B3DAFF",a.selected().color);
+    }
+    assertEquals(before,a.d.json());
+    a.undo.performClick();
+    assertEquals("liquid",a.selected().material);
   }
 
   @Test public void glassWidthSliderKeepsHeightAtTheWidthLimit() {

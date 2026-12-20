@@ -155,6 +155,22 @@ public class ThemeTest {
     assertEquals(Arrays.asList("纯色","玻璃","双色","流彩","镂空","浮雕","雅致","点阵"),new ArrayList<>(labels));
   }
 
+  @Test public void glassVariantsHaveIndependentLiveDigitSetsOnSameLayout() throws Exception {
+    Design d=Styles.all().get(0);
+    Design.Layer l=d.layers.get(0);
+    Finish.GLASS.apply(l);
+    Map<String,byte[]> soft=unpack(unpack(new ThemeWriter(c,false).build("柔光",d,null)).get("clock_2x4"));
+    Finish.glassVariant(l,true);
+    Map<String,byte[]> liquid=unpack(unpack(new ThemeWriter(c,false).build("液态",d,null)).get("clock_2x4"));
+    assertArrayEquals(soft.get("manifest.xml"),liquid.get("manifest.xml"));
+    for(String ch:new String[]{"0","1","2","3","4","5","6","7","8","9","p58"}){
+      String key="ws1_"+ch+".png";
+      assertNotNull(soft.get(key));
+      assertNotNull(liquid.get(key));
+      assertFalse(key,Arrays.equals(soft.get(key),liquid.get(key)));
+    }
+  }
+
   @Test public void conditionalLayoutAndEscaping() throws Exception {
     Design d=new Design();
     d.add("custom",200,100,44).format="HH:mm\"/><Injected a=\"";

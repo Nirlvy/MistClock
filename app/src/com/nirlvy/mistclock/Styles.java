@@ -120,6 +120,7 @@ final class Styles {
     d.fit="stretch";
     d.ink="light";
     a=display("time",200,123,158,380,Finish.GLASS);
+    Finish.glassVariant(a,true);
     a.wide=1.08f;
     a.stretch=1;
     date(154,22,18,112,"MM/dd EEE ·");

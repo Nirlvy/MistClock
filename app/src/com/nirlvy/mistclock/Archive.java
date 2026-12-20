@@ -136,12 +136,20 @@ final class Archive {
       l.italic = s.italic;
       l.color = s.color;
       l.color2 = s.color2;
-      l.font = choice(s.font, "system", "round", "thin", "black", "mono", "serif", "condensed");
+      l.font = choice(s.font, "system", "round", "thin", "black", "mono", "serif", "condensed",
+          "tall","matrix");
       l.material =
           choice(
               s.material,
               "solid",
               "glass",
+              "liquid",
+              "crystal",
+              "duo",
+              "flow",
+              "relief",
+              "elegant",
+              "dots",
               "frost",
               "gradient",
               "outline",

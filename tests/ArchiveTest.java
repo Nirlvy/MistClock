@@ -104,6 +104,22 @@ public class ArchiveTest {
   }
 
   @Test
+  public void publicStylesKeepBothGlassVariantsAndAllClockFinishes() throws Exception {
+    for(Finish finish:Finish.values()){
+      Design d=Styles.all().get(0);
+      Design.Layer l=d.layers.get(0);
+      finish.apply(l);
+      for(int i=0;i<(finish==Finish.GLASS?2:1);i++){
+        if(i==1)Finish.glassVariant(l,true);
+        Design.Layer copy=read(write(false,d),false).get(0).layers.get(0);
+        assertEquals(l.material,copy.material);
+        assertEquals(l.font,copy.font);
+        assertEquals(l.wide,copy.wide,.0001f);
+      }
+    }
+  }
+
+  @Test
   public void shareIsPrivateAndKeepsGeometry() throws Exception {
     String before = main.json();
     byte[] bytes = write(false, main);

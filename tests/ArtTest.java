@@ -101,7 +101,7 @@ public class ArtTest {
     Design d=Styles.all().get(6);
     Design.Layer time=d.layers.get(0);
     assertEquals("tall",time.font);
-    assertEquals("glass",time.material);
+    assertEquals("liquid",time.material);
     Data values=new Data(c,d,instant(2026,10,26,2,8));
     Art art=new Art(c,d,values,false);
     Bitmap sample=Bitmap.createBitmap(1000,530,Bitmap.Config.ARGB_8888);

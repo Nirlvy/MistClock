@@ -28,7 +28,15 @@ enum Finish {
   }
 
   boolean selected(Layer l){
-    return key.equals(l.material) || this==GLASS && "crystal".equals(l.material);
+    return key.equals(l.material) || this==GLASS &&
+        ("crystal".equals(l.material) || "liquid".equals(l.material));
+  }
+
+  static void glassVariant(Layer l,boolean ios){
+    if(!Design.clock(l.type))return;
+    l.material=ios?"liquid":"glass";
+    l.font="tall";
+    l.fontFile="";
   }
 
   void apply(Layer l){
@@ -47,12 +55,10 @@ enum Finish {
     if(this==FLOW)l.color2="#84F4FF";
     if(!Design.clock(l.type))return;
     if(this==GLASS) {
-      l.color="#F5FBFF";
       l.wide=1.26f;
       l.stretch=1.08f;
     }else{
       l.wide=l.stretch=1;
-      if("#F5FBFF".equals(l.color))l.color="auto";
     }
   }
 

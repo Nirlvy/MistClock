@@ -540,6 +540,10 @@ final class Art {
     boolean safeguard = d.contrast && l.size * r.fit < 26;
     p.setColor(ink);
     if (Finish.GLASS.selected(l)) {
+      if(r.digits instanceof TallDigits && !"crystal".equals(l.material)){
+        ((TallDigits)r.digits).draw(c,s,x,y,p,ink);
+        return;
+      }
       crystal(c,r,l,s,x,y,ink,gleam);
       return;
     } else if ("flow".equals(material)) {

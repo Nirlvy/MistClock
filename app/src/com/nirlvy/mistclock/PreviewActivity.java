@@ -1348,9 +1348,31 @@ public final class PreviewActivity extends Ui {
         TextView label=add(tile,text(finish.label,12,active?BLUE:SUB,active),F,22);
         label.setGravity(Gravity.CENTER);
         click(tile,()->change(()->{
-          for (Layer item:marked()) if(Design.clock(item.type)) finish.apply(item);
+          for(Layer item:marked()) if(Design.clock(item.type)){
+            if(finish==Finish.GLASS && finish.selected(item) && "tall".equals(item.font))continue;
+            finish.apply(item);
+            if(finish==Finish.GLASS && d.family.startsWith("苹果"))Finish.glassVariant(item,true);
+          }
         }));
       }
+    }
+  }
+
+  private void glassOptions(LinearLayout parent,Layer layer) {
+    LinearLayout row=block(parent,box(H),6);
+    shape(row,GRAY,14);
+    pad(row,3,3);
+    for(String name:new String[]{"HyperOS · 柔光","iOS · 液态"}){
+      boolean ios=name.startsWith("iOS");
+      boolean active=ios == "liquid".equals(layer.material);
+      TextView option=text(name,13,active?BLUE:SUB,active);
+      shape(option,active?WHITE:GRAY,11);
+      option.setGravity(Gravity.CENTER);
+      option.setSelected(active);
+      add(row,option,0,36,1,0,0);
+      click(option,()->change(()->{
+        for(Layer item:marked())if(Design.clock(item.type))Finish.glassVariant(item,ios);
+      }));
     }
   }
 
@@ -1401,6 +1423,7 @@ public final class PreviewActivity extends Ui {
     if (inspector == 0) {
       if(Design.clock(l.type)){
         appearanceTiles(p,l);
+        if(Finish.GLASS.selected(l))glassOptions(p,l);
         if(!l.locked)sizeControls(p,l);
       }
       adjust(p,"不透明度",l.alpha*100,0,100,"%",q->l.alpha=q/100f);
@@ -2447,7 +2470,7 @@ public final class PreviewActivity extends Ui {
     line(g, "规则预览", "", this::rulePreview);
     LinearLayout w = card(content);
     line(w, "导入与备份", "我的作品", this::designMenu);
-    line(w, "使用说明", "雾时 1.0.3", this::help);
+    line(w, "使用说明", "雾时 1.0.4", this::help);
     theme.debugControls(w);
     line(w, "数据和开源许可", "", this::licenses);
   }
