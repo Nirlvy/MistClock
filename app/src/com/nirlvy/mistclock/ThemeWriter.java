@@ -17,7 +17,7 @@ final class ThemeWriter {
   private final ThemeFields fields = new ThemeFields();
   private final StringBuilder layout = new StringBuilder();
   private final Map<String,byte[]> resources = new LinkedHashMap<>();
-  private boolean seconds;
+  private boolean seconds, shifts;
   private int serial, total;
   private final boolean light;
 
@@ -74,8 +74,19 @@ final class ThemeWriter {
     }
     d.city=d.backupCity="";
     d.fahrenheit=false;
+    // Explicitly removed readings stay removed. A temporary gap in live weather must
+    // not freeze a different layout into the theme at export time.
+    if ("collapse".equals(d.empty) && d.layers.stream().anyMatch(l -> Design.weather(l.type))
+        && d.layers.stream().noneMatch(l -> Design.weather(l.type) && !l.hidden && l.alpha >= .01f)) {
+      Data sample = new Data(c,d,System.currentTimeMillis());
+      sample.sampleWeather = SampleWeather.DEFAULT;
+      new Art(c,d,sample,light).fixPositions();
+    }
     d.empty="reserve";
-    for(Layer l:d.layers) l.city="";
+    for(Layer l:d.layers) {
+      l.city="";
+      if(ThemeText.system(d,l)) ThemeText.useSystemStyle(l);
+    }
     return d;
   }
 
@@ -93,9 +104,35 @@ final class ThemeWriter {
     // Stretch the layout and the time digits, but keep caption glyphs proportional.
     float textX(Layer l) { return Design.clock(l.type)?sx:Math.min(sx,sy); }
     float textY(Layer l) { return Design.clock(l.type)?sy:Math.min(sx,sy); }
+
+    RectF bounds(Art art,Layer l) {
+      RectF ink=art.bounds(l);
+      float cx=x+ink.centerX()*sx, cy=y+ink.centerY()*sy;
+      float width=ink.width()*textX(l), height=ink.height()*textY(l);
+      double radians=Math.toRadians(l.angle);
+      float cos=(float)Math.abs(Math.cos(radians)), sin=(float)Math.abs(Math.sin(radians));
+      float dx=(width*cos+height*sin)/2,dy=(width*sin+height*cos)/2;
+      return new RectF(cx-dx,cy-dy,cx+dx,cy+dy);
+    }
+
+    Set<String> clipped(Design d,Art art) {
+      Set<String> names=new LinkedHashSet<>();
+      for (Layer l:d.layers) {
+        if (!art.visible(l) || l.alpha<.01f) continue;
+        RectF b=bounds(art,l);
+        if (b.left<0 || b.top<0 || b.right>W || b.bottom>H) names.add(l.description());
+      }
+      return names;
+    }
   }
 
   static Bitmap thumbnail(Context c,Design d,boolean light,int width) {
+    Data data=new Data(c,d,System.currentTimeMillis());
+    data.sampleWeather=SampleWeather.DEFAULT;
+    return thumbnail(d,new Art(c,d,data,light),light,width);
+  }
+
+  static Bitmap thumbnail(Design d,Art art,boolean light,int width) {
     Bitmap bmp=Bitmap.createBitmap(width,Math.round(width*H/(float)W),Bitmap.Config.ARGB_8888);
     Canvas canvas=new Canvas(bmp);
     canvas.scale(width/(float)W,width/(float)W);
@@ -105,18 +142,7 @@ final class ThemeWriter {
         bright ? 0xffe2e7fc : 0xff403552,Shader.TileMode.CLAMP));
     canvas.drawRoundRect(0,0,W,H,65,65,p);
     Frame f=new Frame(d);
-    canvas.translate(f.x,f.y);
-    canvas.scale(f.sx,f.sy);
-    Data data=new Data(c,d,System.currentTimeMillis());
-    data.sampleWeather=SampleWeather.DEFAULT;
-    Art art=new Art(c,d,data,light);
-    canvas.clipRect(0,0,d.width,d.height);
-    for(Layer l:d.layers){
-      int save=canvas.save();
-      canvas.scale(f.textX(l)/f.sx,f.textY(l)/f.sy,l.x,l.y);
-      art.layer(canvas,l);
-      canvas.restoreToCount(save);
-    }
+    for(Layer l:d.layers) if (l.alpha>=.01f) art.layer(canvas,l,f);
     return bmp;
   }
 
@@ -125,14 +151,17 @@ final class ThemeWriter {
       throw new IOException("请填写不超过 48 字的主题名称");
     if(serial!=0) throw new IllegalStateException("请重新创建导出任务");
     Design d=portable(context,main,light);
-    String rule=other==null ? null : fields.visible(d,d.rule);
+    String rule=other==null ? null : fields.visible(d,d.rule,checkedZone(d.zone));
     scene(d,rule==null ? "1" : "!("+rule+")");
     if(other!=null) scene(portable(context,other,light),rule);
     String manifest="<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<clock"+
         attrs("type","awesome","version",1,"screenWidth",1080,"frameRate",0,
           "scaleByDensity",false,"update_interval",seconds?1000:60000,
           "useVariableUpdater",seconds?"DateTime.Second":"DateTime.Minute")+">\n"+
-        fields.bindings()+"<Group x=\"56\" y=\"0\" w=\"948\" h=\"440\" clip=\"true\">\n"+
+        fields.bindings()+fields.zones.variables+
+        (shifts ? "<Var"+attrs("name","ws_shifts","type","string","const",true,
+            "expression","'"+CalendarFacts.SHIFTS+"'")+"/>\n" : "")+
+        "<Group x=\"56\" y=\"0\" w=\"948\" h=\"440\" clip=\"true\">\n"+
         layout+"</Group>\n</clock>";
     String info="<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<MIUI-Theme><title>"+escape(name)+
         "</title><designer>雾时</designer><author>雾时</author><version>1.0</version>"+
@@ -152,46 +181,43 @@ final class ThemeWriter {
     return mtz.toByteArray();
   }
 
+  private String checkedZone(String zone) throws IOException {
+    if(!zone.isEmpty()) {
+      try {ZoneId.of(zone);} catch(DateTimeException e){throw new IOException("无效时区");}
+      if(!zone.matches("[A-Za-z0-9_:+/.-]+")) throw new IOException("不支持的时区");
+    }
+    return zone;
+  }
+
   private void scene(Design d,String visible) throws IOException {
     Frame f=new Frame(d);
     Data data=new Data(context,d,System.currentTimeMillis());
     data.sampleWeather=SampleWeather.DEFAULT;
     Art art=new Art(context,d,data,light);
-    StringBuilder buttons=new StringBuilder();
+    ThemeTargets buttons=new ThemeTargets();
     layout.append("<Group"+attrs("visibility",visible)+">\n");
     int start=serial;
     for(Layer l:d.layers) {
       if(l.hidden || l.alpha<.01f) continue;
       ++serial;
-      String when=fields.visible(d,l.when);
+      String zone=checkedZone(l.zone.isEmpty()?d.zone:l.zone);
+      String when=fields.visible(d,l.when,zone);
       float x=f.x+f.sx*l.x, y=f.y+f.sy*l.y;
       layout.append("<Group"+attrs("x",x,"y",y,"rotation",l.angle,"pivotX",0,"pivotY",0,
           "alpha",Math.round(255*l.alpha),"visibility",when)+">\n");
-      String zone=l.zone.isEmpty()?d.zone:l.zone;
-      if(!zone.isEmpty()) {
-        try {ZoneId.of(zone);} catch(DateTimeException e){throw new IOException("无效时区");}
-        if(!zone.matches("[A-Za-z0-9_:+/.-]+")) throw new IOException("不支持的时区");
-      }
-      String pattern=digits(l);
-      if ("second".equals(l.type) || (Design.clock(l.type)&&l.format.contains("s"))) seconds=true;
-      if (pattern!=null && zone.isEmpty()) {
-        glyphs(art,l,f,pattern);
+      if (ThemeFields.needsSeconds(l)) seconds=true;
+      if (!ThemeText.system(d,l)) {
+        glyphs(art,l,f);
       } else {
         text(art,l,f,zone);
       }
       layout.append("</Group>\n");
       String command=action(l);
-      if(command!=null) {
-        RectF box=art.bounds(l);
-        float w=Math.max(72,Math.max(box.width(),l.maxWidth)*f.sx);
-        float h=Math.max(80,Math.max(l.size*l.stretch,box.height())*f.sy);
-        buttons.append("<Button"+attrs("x",x-w/2,"y",y-h/2,"w",w,"h",h,
-            "rotation",l.angle,"pivotX",w/2,"pivotY",h/2,"visibility",when)+
-            "><Triggers><Trigger action=\"up\">"+command+"</Trigger></Triggers></Button>\n");
-      }
+      if(command!=null)buttons.add(f,art,l,d.desktopZoom/100f,command,when);
     }
     if(serial==start) throw new IOException("请至少保留一个可见图层");
-    layout.append(buttons).append("</Group>\n");
+    buttons.appendTo(layout);
+    layout.append("</Group>\n");
   }
 
   static String digits(Layer l) {
@@ -216,72 +242,57 @@ final class ThemeWriter {
     resources.put(path,content);
   }
 
-  private void glyphs(Art art,Layer l,Frame f,String pattern) throws IOException {
+  private void glyphs(Art art,Layer l,Frame f) throws IOException {
     // HyperOS evaluates the operands of string concatenation in string mode.
     // A bare remainder in that position fails to resolve an image filename.
     String[] expressions={"int(#hour24/10)","int(#hour24%10)","int(#minute/10)","int(#minute%10)",
         "int(#second/10)","int(#second%10)"};
-    String prefix="ws"+serial+"_";
-    String[] lines=pattern.split("\n",-1);
-    float digit=0, longest=1;
-    for(int i=0;i<10;i++) digit=Math.max(digit,art.advance(l,""+i));
-    float[] widths=new float[lines.length];
-    for(int i=0;i<lines.length;i++) {
-      float w=0;
-      for(char ch:lines[i].toCharArray()) w+=(ch>='A'?digit:art.advance(l,""+ch))+l.spacing;
-      widths[i]=w-l.spacing;
-      longest=Math.max(longest,widths[i]);
-    }
-    float fit=l.maxWidth>0?Math.min(1,l.maxWidth/(longest*l.wide)):1;
-    float sx=f.sx*l.wide*fit, sy=f.sy*l.stretch*fit;
-    float margin=Math.max(l.size*.15f,Math.min(l.size*.5f,l.shadow*2+l.blur+l.stroke));
-    float cell=digit+margin*2, height=l.size*1.1f+margin*2;
+    DigitLayout digits=art.digitLayout(l);
+    if (digits==null) throw new IOException("无法生成数字，请检查时间格式");
+    float sx=f.sx*l.wide*art.scale(l), sy=f.sy*l.stretch*art.scale(l);
+    float cell=digits.cellWidth, height=digits.cellHeight;
     int px=Math.max(16,Math.min(768,Math.round(cell*sx*1.2f)));
     int py=Math.max(16,Math.min(880,Math.round(height*sy*1.2f)));
-    boolean duo="duo".equals(l.material);
-    if(pattern.matches(duo?"(?s).*[AB].*":"(?s).*[A-F].*"))
-      for(int k=0;k<=9;k++) store(prefix+k+".png",art.cell(l,""+k,cell,height,px,py));
-    if(duo && pattern.matches("(?s).*[C-F].*"))
-      for(int k=0;k<=9;k++) store(prefix+"b"+k+".png",art.cell(l,""+k,cell,height,px,py,true));
-    for(int i=0;i<lines.length;i++) {
-      float cursor=-widths[i]/2;
-      for(char ch:lines[i].toCharArray()) {
-        int index=ch-'A';
-        float w=index<0?art.advance(l,""+ch):digit;
-        if(ch!=' ') {
-          String src=null,expr=null;
-          if(index<0) {
-            src=prefix+"p"+(int)ch+".png";
-            if(!resources.containsKey(src)) store(src,art.cell(l,""+ch,cell,height,px,py));
-          } else expr="'"+prefix+(duo&&index>=2?"b":"")+"'+("+expressions[index]+")+'.png'";
-          layout.append("<Image"+attrs("x",(cursor+w/2-cell/2)*sx,
-              "y",((i-(lines.length-1)*.5f)*l.size*l.lineSpacing-height/2)*sy,"w",cell*sx,
-              "h",height*sy,"src",src,"srcExp",expr)+"/>\n");
-        }
-        cursor+=w+l.spacing;
+    boolean gradient=Arrays.asList("flow","relief","gradient","metal","frost").contains(l.material);
+    int position=0;
+    for(DigitLayout.Slot slot:digits.slots) {
+      int index=slot.key-'A';
+      boolean secondary=slot.secondary(l);
+      // Preserve a single gradient across the row, including the separator.
+      String prefix="ws"+serial+"_"+(gradient && position!=0 ? "at"+position+"_" : "")
+          +(secondary?"b":"");
+      float u=gradient ? slot.x : 0, v=gradient ? slot.y : 0;
+      String src=null,expr=null;
+      if(index<0) {
+        src=prefix+"p"+(int)slot.key+".png";
+        if(!resources.containsKey(src)) store(src,art.cell(l,""+slot.key,cell,height,px,py,false,u,v));
+      } else {
+        if(!resources.containsKey(prefix+"0.png"))
+          for(int k=0;k<=9;k++) store(prefix+k+".png",art.cell(l,""+k,cell,height,px,py,secondary,u,v));
+        expr="'"+prefix+"'+("+expressions[index]+")+'.png'";
       }
+      layout.append("<Image"+attrs("x",(slot.x-cell/2)*sx,"y",(slot.y-height/2)*sy,
+          "w",cell*sx,"h",height*sy,"src",src,"srcExp",expr)+"/>\n");
+      position++;
     }
   }
 
   private void text(Art art,Layer l,Frame f,String zone) {
     boolean weather=Design.weather(l.type);
-    boolean split=Arrays.asList("h1","h2","m1","m2").contains(l.type);
-    boolean date=!weather&&!l.type.equals("colon")&&!split;
-    String family="sans-serif";
-    switch(l.font) {
-      case "thin":family="sans-serif-thin";break;
-      case "serif":family="serif";break;
-      case "mono":family="monospace";break;
-      case "condensed":family="sans-serif-condensed";break;
-      case "black":family="sans-serif-black";break;
-    }
-    String exp=null;
-    if(weather) exp="ifelse(#weatherRows,"+fields.weather(l)+",'')";
-    if(split) exp="substr(formatDate('"+(l.type.startsWith("h")?"HH":"mm")+"',#time_sys,'"+zone+"'),"+
-        (l.type.endsWith("1")?0:1)+",1)";
+    String family=ThemeText.family(l);
+    boolean relative=!zone.isEmpty() && Arrays.asList("h1","h2","m1","m2","week","date","term","festival","lunar").contains(l.type);
+    ThemeTime time=relative || ("zone".equals(l.type)&&!l.format.isEmpty())
+        ? fields.zones.get(zone) : ThemeTime.LOCAL;
+    if("date".equals(l.type)&&"holiday".equals(l.format))shifts=true;
+    String exp=weather ? "ifelse(#weatherRows,"+fields.weather(l)+",'')" : ThemeCalendar.expression(l,time);
+    boolean date=exp==null && !l.type.equals("colon");
     float fit=art.scale(l);
     float tx=f.textX(l),ty=f.textY(l);
     String color=String.format(Locale.ROOT,"#%06X",art.ink(l)&0xffffff);
+    if(ThemeText.calendar(l)) {
+      layout.append(ThemeCalendar.month(l,time,serial,l.size*ty*fit,tx/ty*l.wide,l.stretch,family,color,l.shadow*ty));
+      return;
+    }
     layout.append("<"+(date?"DateTime":"Text")+attrs("x",0,"y",0,"align","center","alignV","center",
         "size",l.size*ty*fit,"color",color,"fontFamily",family,"bold",l.weight>=550,
         "shadowRadius",Math.max(0,l.shadow*ty),"shadowDy",l.shadow*ty*.5f,
@@ -289,7 +300,9 @@ final class ThemeWriter {
         "scaleX",tx/ty*l.wide,"scaleY",l.stretch,"pivotX",0,"pivotY",0,
         "w",l.maxWidth>0?Float.valueOf(l.maxWidth*f.sx*ty/(tx*l.wide)):null,"ellipsis",true,
         "textExp",exp,"text",l.type.equals("colon")?l.format:null,
-        "format",date?ThemeFields.dateFormat(l):null,"timeZoneId",zone.isEmpty()?null:"'"+zone+"'")+"/>\n");
+        "format",date?ThemeFields.dateFormat(l):null,"timeZoneId",!date||zone.isEmpty()?null:"'"+zone+"'",
+        "multiLine",l.format.contains("\n")?Boolean.TRUE:null,
+        "spacingMult",l.format.contains("\n")?Float.valueOf(l.lineSpacing):null)+"/>\n");
   }
 
   private String action(Layer l) throws IOException {

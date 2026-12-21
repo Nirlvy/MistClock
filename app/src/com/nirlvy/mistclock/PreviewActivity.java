@@ -53,7 +53,7 @@ public final class PreviewActivity extends Ui {
           if (mock == 0) canvas.invalidate();
           long step = 60000;
           for (Layer l : d.layers)
-            if (l.type.equals("second") || l.format.contains("s")) {
+            if (ThemeFields.needsSeconds(l)) {
               step = 1000;
               break;
             }
@@ -84,6 +84,20 @@ public final class PreviewActivity extends Ui {
       tab = state.getInt("tab");
       sel = state.getString("selected", "");
       filter = state.getString("filter", "全部");
+      query = state.getString("query", "");
+      mock = state.getLong("mock");
+      sample = state.getString("sample");
+      inspector = state.getInt("inspector");
+      clean = state.getBoolean("preview");
+      bright = state.getBoolean("bright", true);
+      ArrayList<String> picks = state.getStringArrayList("picks");
+      if (picks != null) multi.addAll(picks);
+      Object retained = getLastNonConfigurationInstance();
+      if (retained instanceof History) {
+        History history = (History) retained;
+        past.addAll(history.past);
+        future.addAll(history.future);
+      }
       if(!Arrays.asList(FILTERS).contains(filter))filter="全部";
       restoreFiles(state);
     }
@@ -97,11 +111,23 @@ public final class PreviewActivity extends Ui {
   }
 
   @Override
+  public Object onRetainNonConfigurationInstance() {
+    return new History(past, future);
+  }
+
+  @Override
   protected void onSaveInstanceState(Bundle b) {
     saveDraft.run();
     b.putString("selected", sel);
     b.putInt("tab", tab);
     b.putString("filter", filter);
+    b.putString("query", query);
+    b.putStringArrayList("picks", new ArrayList<>(multi));
+    b.putLong("mock", mock);
+    b.putString("sample", sample);
+    b.putInt("inspector", inspector);
+    b.putBoolean("preview", clean);
+    b.putBoolean("bright", bright);
     storeFiles(b);
     super.onSaveInstanceState(b);
   }
@@ -342,14 +368,28 @@ public final class PreviewActivity extends Ui {
     return new Art(this, a, data(a), lightPaper());
   }
 
-  final class Scene {
-    Design choice = d.copy();
-    String chosen = sel;
-    LinkedHashSet<String> picks = new LinkedHashSet<>(multi);
+  // Never retain an Activity or place a large edit history in a saved-state transaction.
+  static final class History {
+    final ArrayDeque<Scene> past, future;
+    History(ArrayDeque<Scene> past, ArrayDeque<Scene> future) {
+      this.past = past;
+      this.future = future;
+    }
+  }
+
+  static final class Scene {
+    final Design choice;
+    final String chosen;
+    final LinkedHashSet<String> picks;
+    Scene(PreviewActivity editor) {
+      choice = editor.d.copy();
+      chosen = editor.sel;
+      picks = new LinkedHashSet<>(editor.multi);
+    }
   }
 
   void before() {
-    past.addLast(new Scene());
+    past.addLast(new Scene(this));
     while (past.size() > 65) past.removeFirst();
     future.clear();
     header();
@@ -357,7 +397,7 @@ public final class PreviewActivity extends Ui {
 
   void restore(ArrayDeque<Scene> a, ArrayDeque<Scene> b) {
     if (a.isEmpty()) return;
-    b.addLast(new Scene());
+    b.addLast(new Scene(this));
     Scene q = a.removeLast();
     d = q.choice;
     sel = q.chosen;
@@ -824,14 +864,43 @@ public final class PreviewActivity extends Ui {
             toast("请先保存样式");
             return;
           }
-          confirm(
-              "备份 " + a.size() + " 个样式",
-              "备份包含原始位置、城市、动作和个人素材，请妥善保管。草稿、桌面绑定、历史和回收站不在备份内。",
-              "保存备份",
-              () -> exportZip(a, true));
+          backupMenu(a);
         });
     m.option("回收站", Store.list(this, "trash/").size() + " 个", this::trash);
     m.show();
+  }
+
+  void backupMenu(List<Design> all) {
+    Sheet sheet = new Sheet("备份 " + all.size() + " 个样式");
+    note(sheet.body, "备份包含城市、动作和个人素材，请妥善保管。草稿、桌面位置、历史和回收站不在备份内。");
+    if (all.size() > 128)
+      note(sheet.body, "超过 128 件的备份请用 1.0.7 或更高版本导入。旧版请选分批备份。");
+    if (all.size() > 1) {
+      note(sheet.body, "分批按「我的」中最近保存的顺序选择。自动换版关联仅在两个作品都选中时保留。");
+      sheet.option("分批备份", "自选起止序号", () -> input(
+          "备份范围 · 共 " + all.size() + " 件", "1-" + Math.min(128, all.size()),
+          "例如 1-100 或 101", range -> {
+            try {
+              String[] pair = range.trim().split("[-至]", -1);
+              int first = Integer.parseInt(pair[0].trim());
+              int last = pair.length == 1 ? first : Integer.parseInt(pair[1].trim());
+              if (pair.length > 2 || first < 1 || last < first || last > all.size()
+                  || last - first >= Archive.MAX_BACKUP_STYLES) throw new NumberFormatException();
+              List<Design> part = all.subList(first - 1, last);
+              confirm("备份第 " + first + " 至 " + last + " 件",
+                  "从「" + part.get(0).name + "」到「" + part.get(part.size() - 1).name
+                      + "」，共 " + part.size() + " 件。", "保存备份",
+                  () -> exportZip(part, true, "雾时备份-" + first + "-" + last + ".zip"));
+            } catch (NumberFormatException invalid) {
+              toast("请填写有效序号，每批最多 " + Archive.MAX_BACKUP_STYLES + " 件");
+              backupMenu(all);
+            }
+          }));
+    }
+    if (all.size() <= Archive.MAX_BACKUP_STYLES)
+      sheet.action("保存备份", () -> exportZip(all, true));
+    else note(sheet.body, "每批最多 " + Archive.MAX_BACKUP_STYLES + " 件，请分批备份。");
+    sheet.show();
   }
 
   void trash() {
@@ -1346,15 +1415,22 @@ public final class PreviewActivity extends Ui {
         image.setImageBitmap(finishSwatches.computeIfAbsent(finish,k->k.swatch(this)));
         TextView label=add(tile,text(finish.label,12,active?BLUE:SUB,active),F,22);
         label.setGravity(Gravity.CENTER);
-        click(tile,()->change(()->{
-          for(Layer item:marked()) if(Design.clock(item.type)){
-            if(finish==Finish.GLASS && finish.selected(item) && "tall".equals(item.font))continue;
-            finish.apply(item);
-            if(finish==Finish.GLASS && d.family.startsWith("苹果"))Finish.glassVariant(item,true);
-          }
-        }));
+        click(tile, () -> chooseFinish(finish));
       }
     }
+  }
+
+  void chooseFinish(Finish finish) {
+    List<Layer> targets = marked();
+    targets.removeIf(l -> !Design.clock(l.type) || finish.selected(l));
+    if (targets.isEmpty()) return;
+    change(() -> {
+      for (Layer item : targets) {
+        finish.apply(item);
+        if (finish == Finish.GLASS && d.family.startsWith("苹果")) Finish.glassVariant(item,true);
+      }
+      if (finish == Finish.GLASS) ClockLayout.fitGlass(d, art(d), targets);
+    });
   }
 
   private void glassOptions(LinearLayout parent,Layer layer) {
@@ -1446,8 +1522,8 @@ public final class PreviewActivity extends Ui {
         if(!l.locked)sizeControls(p,l);
       }
       adjust(p,"不透明度",l.alpha*100,0,100,"%",q->l.alpha=q/100f);
-      if(Design.clock(l.type)&&(!l.zone.isEmpty()||!d.zone.isEmpty()||ThemeWriter.digits(l)==null))
-        note(p,"这个时区或格式使用桌面系统字体。选择本地 24 小时时间 HH:mm 可完整导出数字外观。");
+      if(ThemeText.system(d,l)) note(p,ThemeText.LIMITS+(Design.clock(l.type)
+          ? "本地 HH:mm 可完整导出数字外观。" : ""));
       colorLine(p,"文字颜色",l.color,true,v->l.color=v);
       if(Arrays.asList("flow","duo","gradient","metal","neon").contains(l.material))
         colorLine(p,"第二色",l.color2,false,v->l.color2=v);
@@ -1470,7 +1546,7 @@ public final class PreviewActivity extends Ui {
       adjust(p, "字间距", l.spacing, -12, 25, "", q -> l.spacing = q);
       adjust(p, "行间距", l.lineSpacing * 100, 50, 210, "%", q -> l.lineSpacing = q / 100f);
       adjust(p, "倾斜量", l.skew * 100, -60, 60, "%", q -> l.skew = q / 100f);
-      note(p, "常用时间格式会把数字字效导出为动态字形。日期、天气等文字由桌面绘制。");
+      note(p,ThemeText.system(d,l) ? ThemeText.LIMITS : "这个格式会把数字字效导出为动态字形。");
     } else if (inspector == 2) {
       note(p, "拖右边蓝条拉宽，拖底边蓝条拉高，拖右下圆点等比缩放。双指可旋转。");
       toggle(p, "锁定位置", l.locked, x -> change(() -> l.locked = x));
@@ -1515,6 +1591,14 @@ public final class PreviewActivity extends Ui {
       String[] choices = formats(l.type);
       if (choices != null)
         line(p, "显示格式", named(l.format, choices[0], choices[1]), () -> format(l, choices));
+      if (!l.locked && Arrays.asList("month","sunday","week","three").contains(l.format))
+        line(p, "长内容排版", "居中并缩小字号", () -> change(() -> {
+          l.x = d.width / 2;
+          l.y = d.height / 2;
+          l.size = Math.min(17, d.height / 10);
+          l.font = "mono";
+          l.maxWidth = d.width * .88f;
+        }));
       if (Arrays.asList("time", "hour", "minute", "second", "date", "week", "custom", "ampm")
           .contains(l.type))
         line(p, "自定义格式", l.format.isEmpty() ? "默认" : l.format, () -> customFormat(l));
@@ -1701,33 +1785,25 @@ public final class PreviewActivity extends Ui {
   }
 
   void splitTime(Layer l) {
-    if (d.layers.size() + 2 > Design.LIMIT) {
+    if (l.locked) {
+      toast("请先解除位置锁定");
+      return;
+    }
+    List<Layer> parts = ClockLayout.split(d, l, art(d), data(d));
+    if (parts.isEmpty()) {
+      toast("当前格式无法无损拆分，已保留原图层");
+      return;
+    }
+    if (d.layers.size() - 1 + parts.size() > Design.LIMIT) {
       toast("图层已满");
       return;
     }
     before();
     art(d).fixPositions();
-    RectF box = art(d).bounds(l);
-    int i = d.layers.indexOf(l);
-    d.layers.remove(l);
-    String[] types =
-        l.type.equals("time")
-            ? new String[] {"hour", "colon", "minute"}
-            : l.type.equals("hour") ? new String[] {"h1", "h2"} : new String[] {"m1", "m2"};
-    float dx = box.width() / (types.length == 3 ? 3.6f : 4);
-    for (int j = 0; j < types.length; j++) {
-      Layer b = l.copy();
-      b.uid = Design.uuid();
-      b.label = "";
-      b.type = types[j];
-      b.format = "";
-      b.group = "";
-      b.x = clamp(l.x + (2 * j - types.length + 1) * dx / (types.length == 3 ? 2 : 1), 0, d.width);
-      b.maxWidth =
-          Math.min(d.width, box.width() * (types.length == 3 ? j == 1 ? .14f : .42f : .48f));
-      d.layers.add(i + j, b);
-      if (j == 0) select(b, false);
-    }
+    int index = d.layers.indexOf(l);
+    d.layers.remove(index);
+    d.layers.addAll(index, parts);
+    select(parts.get(0), false);
     persist();
     go(1);
   }
@@ -1784,21 +1860,9 @@ public final class PreviewActivity extends Ui {
         opts[0],
         opts[1],
         l.format,
-        v ->
-            change(
-                () -> {
-                  l.format = v;
-                  if (v.equals("month")
-                      || v.equals("sunday")
-                      || v.equals("week")
-                      || v.equals("three")) {
-                    l.x = d.width / 2;
-                    l.y = d.height / 2;
-                    l.size = Math.min(17, d.height / 10);
-                    l.font = "mono";
-                    l.maxWidth = d.width * .88f;
-                  }
-                }));
+        v -> {
+          if (!l.format.equals(v)) change(() -> l.format = v);
+        });
   }
 
   void customFormat(Layer l) {
@@ -2057,19 +2121,7 @@ public final class PreviewActivity extends Ui {
   }
 
   void resizeTo(int w, int h) {
-    change(
-        () -> {
-          float sx = w / d.width, sy = h / d.height, k = Math.min(sx, sy);
-          for (Layer l : d.layers) {
-            l.x *= sx;
-            l.y *= sy;
-            l.size = clamp(l.size * k, 5, 300);
-            l.spacing *= k;
-            l.maxWidth *= sx;
-          }
-          d.width = w;
-          d.height = h;
-        });
+    if (w != d.width || h != d.height) change(() -> ClockLayout.resize(d,w,h));
   }
 
   void paper() {
@@ -2293,7 +2345,7 @@ public final class PreviewActivity extends Ui {
                     toast("请输入有效日期和时间");
                   }
                 }));
-    for (String q : new String[] {"晴 23°", "雷阵雨 -12°", "多云 100°", ""})
+    for (String q : SampleWeather.EXAMPLES)
       s.option(
           q.isEmpty() ? "无天气" : q,
           "示例",
@@ -2416,9 +2468,12 @@ public final class PreviewActivity extends Ui {
   void checkBounds() {
     Art r = art(d);
     Set<String> errors = new LinkedHashSet<>();
+    Design desktop=ThemeWriter.portable(this,d,lightPaper());
+    for(String name:new ThemeWriter.Frame(desktop).clipped(desktop,art(desktop)))
+      errors.add(name+" 可能超出 4×2 桌面范围（"+d.desktopZoom+"%）");
     List<Layer> seen = new ArrayList<>();
     for (Layer l : d.layers) {
-      if (!r.visible(l)) continue;
+      if (!r.visible(l)||l.alpha<.01f) continue;
       RectF b = rotatedBounds(r, l);
       if (b.left < 0 || b.top < 0 || b.right > d.width || b.bottom > d.height)
         errors.add(l.description() + " 超出画布");
@@ -2431,7 +2486,7 @@ public final class PreviewActivity extends Ui {
     Sheet sheet = new Sheet("排版检查");
     note(
         sheet.body,
-        seen.isEmpty()
+        seen.isEmpty() && errors.isEmpty()
             ? "没有当前可见的文字。"
             : errors.isEmpty() ? "当前内容没有明显越界或重叠。" : String.join("\n", errors));
     note(sheet.body, "根据文字外框估算，刻意重叠的字形可以忽略。");
@@ -2441,7 +2496,7 @@ public final class PreviewActivity extends Ui {
   void rulePreview() {
     Sheet s = new Sheet("规则预览");
     for (int w : new int[] {400}) {
-      Design result = Store.effective(this, d, w, mock == 0 ? System.currentTimeMillis() : mock);
+      Design result = Store.effective(this, d, w, data(d));
       note(s.body, w + " dp   " + result.name);
       ImageView v = add(s.body, new ImageView(this), F, 117);
       v.setImageBitmap(
@@ -2491,7 +2546,7 @@ public final class PreviewActivity extends Ui {
     line(g, "规则预览", "", this::rulePreview);
     LinearLayout w = card(content);
     line(w, "导入与备份", "我的作品", this::designMenu);
-    line(w, "使用说明", "雾时 1.0.6", this::help);
+    line(w, "使用说明", versionLabel(), this::help);
     theme.debugControls(w);
     line(w, "数据和开源许可", "", this::licenses);
   }
@@ -2514,10 +2569,20 @@ public final class PreviewActivity extends Ui {
     s.show();
   }
 
+  String versionLabel() {
+    try {
+      return "雾时 " + getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+    } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+      return "雾时";
+    }
+  }
+
   void help() {
     Sheet s = new Sheet("雾时 · 小米主题");
     note(s.body, "选择模板，点画布中的文字编辑。保存会保留可编辑作品，导出主题会生成独立的 MTZ 文件。");
     note(s.body, "选中时间后，拖右侧蓝条调宽，拖底部蓝条调高，右下圆点等比缩放。也可以在「字效 → 排版」精调。导出页的「桌面大小」会一起缩放所有图层。");
+    note(s.body, "月历、三天预报需要更多空间。在「内容与点击」里点「长内容排版」可居中缩小。锁定位置后，切换格式仍保留原来的排版。");
+    note(s.body, "导出页会标出可能超出桌面范围的图层。日期和天气使用系统文字。自定义格式、时区规则与天气字段的实际显示取决于系统版本。");
     note(s.body, "迁移旧版作品时，先在旧版保存，再从「作品」备份样式库。回到新版，在「作品 → 从文件导入」选择该 ZIP。私有素材随备份恢复，城市随小米天气，需重新选择指定应用。");
     note(s.body, "已添加的主题时钟独立运行。修改布局后请重新导出、导入并添加新时钟。");
     s.option("查看导入方法", "4×2", theme::guide);
@@ -2605,18 +2670,18 @@ public final class PreviewActivity extends Ui {
   }
 
   static final int PHOTO = 701, FONT_PICK = 702, LOAD = 703, ZIP = 704, PNG = 705;
-  boolean privateBackup, includePaper;
+  boolean preparingZip, includePaper;
   String fontTarget = "";
-  List<Design> toWrite;
+  PendingZip pendingZip;
 
   void storeFiles(Bundle b) {
-    b.putBoolean("isBackup", privateBackup);
+    if (pendingZip != null) pendingZip.save(b);
     b.putBoolean("paper", includePaper);
     b.putString("fontTarget", fontTarget);
   }
 
   void restoreFiles(Bundle b) {
-    privateBackup = b.getBoolean("isBackup");
+    pendingZip = PendingZip.restore(this, b);
     includePaper = b.getBoolean("paper");
     fontTarget = b.getString("fontTarget", "");
   }
@@ -2634,6 +2699,10 @@ public final class PreviewActivity extends Ui {
     try {
       startActivityForResult(i, kind);
     } catch (Exception ex) {
+      if (kind == ZIP && pendingZip != null) {
+        pendingZip.discard();
+        pendingZip = null;
+      }
       toast("系统文件选择器不可用");
     }
   }
@@ -2648,9 +2717,39 @@ public final class PreviewActivity extends Ui {
   }
 
   void exportZip(List<Design> styles, boolean backup) {
-    privateBackup = backup;
-    toWrite = styles;
-    output(ZIP, "application/zip", backup ? "雾时备份.zip" : "雾时样式.zip");
+    exportZip(styles, backup, backup ? "雾时备份.zip" : "雾时样式.zip");
+  }
+
+  private void exportZip(List<Design> styles, boolean backup, String name) {
+    if (preparingZip || pendingZip != null) {
+      toast("正在准备导出，请稍候");
+      return;
+    }
+    // Library backups use detached Store.all() entries. The editor can change during a share.
+    List<Design> snapshot = new ArrayList<>();
+    for (Design style : styles) snapshot.add(backup ? style : style.copy());
+    preparingZip = true;
+    IO.execute(() -> {
+      try {
+        PendingZip ready = PendingZip.prepare(this, snapshot, backup);
+        runOnUiThread(() -> {
+          preparingZip = false;
+          if (isDestroyed() || isFinishing() || !started) {
+            ready.discard();
+            toast("页面已切换，请重新导出");
+            return;
+          }
+          pendingZip = ready;
+          output(ZIP, "application/zip", name);
+        });
+      } catch (Exception | OutOfMemoryError ex) {
+        runOnUiThread(() -> {
+          preparingZip = false;
+          String detail = ex.getMessage();
+          toast(detail == null ? "无法准备导出，请尝试分批备份" : "未导出  " + cut(detail, 64));
+        });
+      }
+    });
   }
 
   void exportImage() {
@@ -2712,9 +2811,15 @@ public final class PreviewActivity extends Ui {
   @Override
   protected void onActivityResult(int req, int code, Intent intent) {
     super.onActivityResult(req, code, intent);
-    if (code != RESULT_OK || intent == null || intent.getData() == null) return;
+    PendingZip zip = req == ZIP ? pendingZip : null;
+    if (req == ZIP) pendingZip = null;
+    if (code != RESULT_OK || intent == null || intent.getData() == null) {
+      if (zip != null) zip.discard();
+      return;
+    }
     final Uri uri = intent.getData();
     if (!"content".equals(uri.getScheme())) {
+      if (zip != null) zip.discard();
       toast("请选择系统文件");
       return;
     }
@@ -2787,18 +2892,14 @@ public final class PreviewActivity extends Ui {
           });
     }
     if (req == ZIP) {
-      boolean backup = privateBackup;
-      List<Design> ds =
-          toWrite != null
-              ? toWrite
-              : backup ? Store.all(this) : Collections.singletonList(d.copy());
+      if (zip == null) {
+        toast("没有找到待导出的文件，请重新选择作品");
+        return;
+      }
       task(
           () -> {
-            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-              if (out == null) throw new IOException();
-              Archive.write(this, out, ds, backup);
-            }
-            return () -> toast("已导出 " + ds.size() + " 套样式");
+            zip.write(this, uri);
+            return () -> toast("已导出 " + zip.count + " 套样式");
           });
     }
     if (req == PNG) {
@@ -2835,9 +2936,7 @@ public final class PreviewActivity extends Ui {
           }
           if (list.isEmpty()) throw new IOException("没有可用样式");
           if (commit) {
-            for (Design a : list) {
-              Store.save(this, a);
-            }
+            Store.importStyles(this,list);
             return () -> {
               filter = "我的";
               query = "";

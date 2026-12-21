@@ -75,6 +75,20 @@ final class Store {
         .apply();
   }
 
+  // Archive.read assigns fresh IDs and rewrites references. Keep the file order and
+  // publish the whole set in one preferences edit, even for large private backups.
+  static synchronized void importStyles(Context c,List<Design> designs) throws java.io.IOException {
+    SharedPreferences store=lib(c);
+    SharedPreferences.Editor edit=store.edit();
+    long position=System.currentTimeMillis();
+    for(Design d:designs) {
+      if(d.id.isEmpty() || store.contains("style/"+d.id) || store.contains("trash/"+d.id))
+        throw new java.io.IOException("样式编号重复，请重新导入");
+      edit.putString("style/"+d.id,d.json()).putLong("at/"+d.id,position--);
+    }
+    if(!edit.commit())throw new java.io.IOException("未能保存作品，请检查可用空间");
+  }
+
   static void trash(Context c, Design d) {
     lib(c)
         .edit()
@@ -100,13 +114,13 @@ final class Store {
     return parse(prefs(c).getString("draft/" + w, null));
   }
 
-  static Design effective(Context c, Design d, float widthDp, long now) {
+  static Design effective(Context c, Design d, float widthDp, Data frame) {
     Design next = null;
     if (widthDp > 0 && widthDp < 220 && !d.narrow.isEmpty()) next = get(c, d.narrow);
     if (next == null
         && !d.rule.equals("none")
         && !d.alt.isEmpty()
-        && new Data(c, d, now).matches(d.rule)) next = get(c, d.alt);
+        && frame.matches(d.rule)) next = get(c, d.alt);
     return next == null ? d : next;
   }
 }

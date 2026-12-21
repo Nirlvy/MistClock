@@ -6,6 +6,7 @@ import java.util.*;
 /** Literal MAML expressions only. Contents of an imported layout never become expressions. */
 final class ThemeFields {
   private final LinkedHashMap<String,String> fields = new LinkedHashMap<>();
+  final ThemeTime.Zones zones=new ThemeTime.Zones();
 
   private String field(String column) { return field(column, 0); }
 
@@ -27,14 +28,16 @@ final class ThemeFields {
     return b.append("</ContentProviderBinder></VariableBinders>\n").toString();
   }
 
-  String visible(Design d, String rule) {
+  String visible(Design d, String rule, String zone) {
     switch (rule) {
       case "day": case "night":
-        String night = "(#hour24}=" + d.nightStart + (d.nightStart > d.nightEnd ? "||" : "**")
-            + "#hour24{" + d.nightEnd + ")";
+        String hour=zone.isEmpty() ? "#hour24" : zones.get(zone).hour;
+        String night = "(" + hour + "}=" + d.nightStart + (d.nightStart > d.nightEnd ? "||" : "**")
+            + hour + "{" + d.nightEnd + ")";
         return "night".equals(rule) ? night : "!" + night;
-      case "weekday": return "(#day_of_week}1**#day_of_week{7)";
-      case "weekend": return "(#day_of_week==1||#day_of_week==7)";
+      case "weekday": case "weekend":
+        String day=zone.isEmpty() ? "#day_of_week" : zones.get(zone).weekday;
+        return rule.equals("weekday") ? "("+day+"}1**"+day+"{7)" : "("+day+"==1||"+day+"==7)";
       case "rain": case "dry":
         String desc = field("description");
         String wet = "(strContains(" + desc + ",'雨')||strContains(" + desc + ",'雪'))";
@@ -100,6 +103,23 @@ final class ThemeFields {
     }
   }
 
+  static boolean needsSeconds(Layer l) {
+    if (l.hidden || l.alpha < .01f) return false;
+    switch (l.type) {
+      case "time": case "hour": case "minute": case "second": case "custom":
+      case "ampm": case "date": case "week":
+        String pattern = dateFormat(l);
+        boolean quoted = false;
+        for (int i = 0; i < pattern.length(); i++) {
+          char c = pattern.charAt(i);
+          if (c == '\'') quoted = !quoted;
+          else if (!quoted && (c == 's' || c == 'S')) return true;
+        }
+        return false;
+      default: return false;
+    }
+  }
+
   static String dateFormat(Layer l) {
     String f=l.format;
     switch (l.type) {
@@ -109,16 +129,20 @@ final class ThemeFields {
       case "second": return f.isEmpty() ? "ss" : f;
       case "ampm": return f.isEmpty() ? "a" : f;
       case "date":
-        if (f.equals("weekNo")) return "第w周";
+        if (f.equals("weekNo")) return "";
         if (f.equals("dayNo")) return "第D天";
-        if (Arrays.asList("month","sunday","holiday").contains(f)) return "M月d日";
+        if (Arrays.asList("month","sunday","holiday").contains(f)) return "";
         return f.isEmpty() ? "M月d日" : f;
-      case "week": return f.isEmpty() || f.equals("upper") ? "EEE" : f;
-      case "zone": return "offset".equals(f) ? "'UTC'XXX" : "z";
-      case "lunar": return f.equals("day") ? "e" : f.equals("year") ? "YY年N月e" : "N月e";
+      case "week": return f.isEmpty() ? "EEE" : f.equals("upper") ? "" : f;
+      case "zone": return "zzzz";
+      case "lunar": return f.equals("day") ? "e" : f.equals("year") ? "YY年 N月e" : "N月e";
       case "term": return "t";
-      case "festival": return "NNNN";
-      case "year": return "YY年";
+      case "festival": return "";
+      case "year":
+        if(f.equals("zodiac"))return "A年";
+        if(f.equals("ganzhi"))return "YY年";
+        if(f.equals("day"))return "ee日";
+        return "YYA年";
       default: throw new IllegalArgumentException("请先替换不兼容的图层 " + Design.title(l.type));
     }
   }

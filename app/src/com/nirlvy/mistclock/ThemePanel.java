@@ -33,14 +33,22 @@ final class ThemePanel {
     Ui.Sheet s=ui.new Sheet("导出小米主题");
     ImageView v=ui.add(s.body,new ImageView(ui),Ui.F,132);
     Design preview=ThemeWriter.portable(ui,d,light);
-    Runnable refresh=()->v.setImageBitmap(ThemeWriter.thumbnail(ui,preview,light,760));
+    Art art=ui.art(preview);
+    TextView edge=ui.note(s.body,"");
+    Runnable refresh=()->{
+      v.setImageBitmap(ThemeWriter.thumbnail(preview,art,light,760));
+      java.util.Set<String> clipped=new ThemeWriter.Frame(preview).clipped(preview,art);
+      edge.setText(clipped.isEmpty() ? "当前预览在 4×2 桌面范围内。"
+          : "可能超出桌面边缘 · "+String.join("、",clipped)+"。请缩小桌面大小或调整位置。");
+      edge.setTextColor(clipped.isEmpty()?Ui.SUB:0xffA33916);
+    };
     refresh.run();
     ui.slide(s.body,"桌面大小",d.desktopZoom,70,150,"%",value->{
       preview.desktopZoom=d.desktopZoom=ui.d.desktopZoom=value;
       v.removeCallbacks(refresh);
       v.postOnAnimation(refresh);
     },ui::before,ui::persist);
-    ui.note(s.body,"4×2 固定区域，放大后请检查边缘。预览使用示例天气，桌面背景透明。");
+    ui.note(s.body,"预览跟随当前示例。桌面背景透明，时间和天气由系统更新。");
     EditText name=ui.block(s.body,new EditText(ui),6);
     name.setSingleLine();
     name.setContentDescription("主题名称");
@@ -52,16 +60,28 @@ final class ThemePanel {
     if(alt!=null) ui.note(s.body,"自动换版目标 · "+alt.name);
     for(Design active:new Design[]{d,alt}) {
       if(active==null)continue;
-      boolean app=false, legacy=false;
+      boolean app=false, legacy=false, holiday=false, timezone=false;
+      java.util.Set<String> labels=new java.util.LinkedHashSet<>();
       for(Design.Layer l:active.layers) {
-        if(l.hidden)continue;
+        if(l.hidden||l.alpha<.01f)continue;
         app|="app".equals(l.action);
         legacy|="alarm".equals(l.type);
+        holiday|="date".equals(l.type)&&"holiday".equals(l.format);
+        timezone|=!l.zone.isEmpty()||!active.zone.isEmpty();
+        if(ThemeText.system(active,l))labels.add(Design.title(l.type));
       }
       if(legacy) {ui.note(s.body,"请先移除旧版闹钟图层，小米主题不支持读取下次闹钟。");s.show();return;}
       if(app)ui.note(s.body,"指定应用的点击动作会将其包名写入主题，分享前请检查。");
+      if(active==alt) {
+        Design second=ThemeWriter.portable(ui,alt,light);
+        java.util.Set<String> clipped=new ThemeWriter.Frame(second).clipped(second,ui.art(second));
+        if(!clipped.isEmpty())ui.note(s.body,"备用作品可能超出桌面边缘 · "+String.join("、",clipped));
+      }
+      if(!labels.isEmpty())ui.note(s.body,(active==alt?"备用作品":"当前作品")+"使用系统文字 · "+String.join("、",labels));
+      if(holiday)ui.note(s.body,"放假补班仅显示内置日历收录的日期，其他日期留空。");
+      if(timezone)ui.note(s.body,"跨时区的显示条件和时差使用导出时的时区规则。规则变更后请重新导出。");
     }
-    ui.note(s.body,"日期和天气使用系统字形。字色按导出时的预览确定，壁纸填字使用玻璃效果。");
+    ui.note(s.body,ThemeText.LIMITS+"自定义格式和语言受桌面支持范围限制。字色按导出时确定，壁纸填字使用玻璃效果。");
     s.option("仅保存 MTZ","Download",()->export(name.getText().toString().trim(),d,alt,light,false));
     s.action("保存并打开导入页",()->export(name.getText().toString().trim(),d,alt,light,true));
     s.show();
@@ -196,7 +216,7 @@ final class ThemePanel {
 
   String report() {
     if(!prefs.getBoolean(DEBUG,false))return "";
-    return "雾时 1.0.6  ·  Android API "+android.os.Build.VERSION.SDK_INT+
+    return ui.versionLabel()+"  ·  Android API "+android.os.Build.VERSION.SDK_INT+
         "\nclock_2x4  ·  "+ui.d.layers.size()+" 层\n"+prefs.getString(EVENTS,"尚无导出记录");
   }
 

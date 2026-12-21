@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -303,57 +304,44 @@ final class Data {
       return gz + animal + "年";
     }
 
+    static final Map<Integer,String> LUNAR_DAYS = new LinkedHashMap<>();
+    static final Map<Integer,String> SOLAR_DAYS = new LinkedHashMap<>();
+    static {
+      LUNAR_DAYS.put(101,"春节");
+      LUNAR_DAYS.put(115,"元宵节");
+      LUNAR_DAYS.put(202,"龙抬头");
+      LUNAR_DAYS.put(505,"端午节");
+      LUNAR_DAYS.put(707,"七夕");
+      LUNAR_DAYS.put(715,"中元节");
+      LUNAR_DAYS.put(815,"中秋节");
+      LUNAR_DAYS.put(909,"重阳节");
+      LUNAR_DAYS.put(1208,"腊八节");
+      SOLAR_DAYS.put(101,"元旦");
+      SOLAR_DAYS.put(214,"情人节");
+      SOLAR_DAYS.put(308,"妇女节");
+      SOLAR_DAYS.put(312,"植树节");
+      SOLAR_DAYS.put(501,"劳动节");
+      SOLAR_DAYS.put(504,"青年节");
+      SOLAR_DAYS.put(601,"儿童节");
+      SOLAR_DAYS.put(701,"建党节");
+      SOLAR_DAYS.put(801,"建军节");
+      SOLAR_DAYS.put(910,"教师节");
+      SOLAR_DAYS.put(1001,"国庆节");
+      SOLAR_DAYS.put(1225,"圣诞节");
+    }
+
+    static String monthDay(int key) {
+      return MONTHS.charAt(key/100-1)+"月"+DAYS[key%100-1];
+    }
+
     String festival() {
       if (last) return "除夕";
-      if (!leap)
-        switch (m * 100 + d) {
-          case 101:
-            return "春节";
-          case 115:
-            return "元宵节";
-          case 202:
-            return "龙抬头";
-          case 505:
-            return "端午节";
-          case 707:
-            return "七夕";
-          case 715:
-            return "中元节";
-          case 815:
-            return "中秋节";
-          case 909:
-            return "重阳节";
-          case 1208:
-            return "腊八节";
-        }
-      if ("清明".equals(term(date, true))) return "清明节";
-      switch (date.getMonthValue() * 100 + date.getDayOfMonth()) {
-        case 101:
-          return "元旦";
-        case 214:
-          return "情人节";
-        case 308:
-          return "妇女节";
-        case 312:
-          return "植树节";
-        case 501:
-          return "劳动节";
-        case 504:
-          return "青年节";
-        case 601:
-          return "儿童节";
-        case 701:
-          return "建党节";
-        case 801:
-          return "建军节";
-        case 910:
-          return "教师节";
-        case 1001:
-          return "国庆节";
-        case 1225:
-          return "圣诞节";
+      if (!leap) {
+        String lunar=LUNAR_DAYS.get(m*100+d);
+        if (lunar!=null) return lunar;
       }
-      return "";
+      if ("清明".equals(term(date, true))) return "清明节";
+      return SOLAR_DAYS.getOrDefault(date.getMonthValue()*100+date.getDayOfMonth(),"");
     }
 
     static String term(LocalDate date, boolean todayOnly) {

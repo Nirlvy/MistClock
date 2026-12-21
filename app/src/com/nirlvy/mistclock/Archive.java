@@ -20,11 +20,17 @@ final class Archive {
 
   private static final int MIB = 1024 * 1024, MANIFEST_LIMIT = 2 * MIB, TOTAL_LIMIT = 64 * MIB;
   private static final int MAX_STYLES = 128, MAX_ASSETS = 128;
+  // Private libraries may contain more designs. Keep the same byte and media budgets.
+  static final int MAX_BACKUP_STYLES = 512;
   private static final String INDEX = "wushi.json", FOLDER = "assets/";
+  private static final Set<String> BUILT_IN_FAMILIES = new HashSet<>();
+  static {
+    for (Design template : Styles.all()) BUILT_IN_FAMILIES.add(template.family);
+  }
 
   static void write(Context c, OutputStream out, List<Design> styles, boolean privateBackup)
       throws IOException {
-    checkCount(styles.size());
+    checkCount(styles.size(), privateBackup);
     List<Design> copies = new ArrayList<>();
     Map<String, File> assets = new LinkedHashMap<>();
     byte[] index;
@@ -95,16 +101,18 @@ final class Archive {
     Design d = new Design();
     d.id = src.id;
     d.name = "分享样式 " + number;
-    d.family = "分享";
+    // Built-in family names drive the collapse rules. Never export a user-supplied family.
+    d.family = BUILT_IN_FAMILIES.contains(src.family) ? src.family : "分享";
     d.width = src.width;
     d.height = src.height;
+    d.desktopZoom = src.desktopZoom;
     d.contrast = src.contrast;
     d.dark = src.dark;
     d.light = src.light;
     d.ink = choice(src.ink, "auto", "light", "dark");
     d.fit = choice(src.fit, "contain", "stretch", "width");
     d.empty = choice(src.empty, "collapse", "reserve");
-    d.rule = choice(src.rule, "none", "night", "weekend", "rain", "always");
+    d.rule = choice(src.rule, "none", "day", "night", "weekday", "weekend", "rain", "dry", "always");
     d.alt = src.alt;
     d.narrow = src.narrow;
     d.nightStart = src.nightStart;
@@ -156,11 +164,12 @@ final class Archive {
               "neon",
               "metal",
               "photo");
-      l.action = choice(s.action, "edit", "none", "ink", "next", "refresh");
+      l.action = choice(s.action, "edit", "none", "clock", "calendar", "weather");
       l.when = choice(s.when, "always", "day", "night", "weekday", "weekend", "rain", "dry");
       l.anchor = choice(s.anchor, "center", "left", "right", "top", "bottom");
       l.locale =
-          choice(s.locale, "", "en", "en-US", "en-GB", "zh", "zh-CN", "zh-TW", "ja-JP", "ko-KR");
+          choice(s.locale, "", "en", "en-US", "en-GB", "zh", "zh-CN", "zh-TW", "ja-JP", "ko-KR",
+              "de-DE", "fr-FR");
       // Date patterns may contain arbitrary literal text. Only retain built-in tokens.
       if (s.format.matches("[yYuMdDEeHhkmKsaL:/ ,.年月日时分秒\\n·丨周星期-]{0,64}")) l.format = s.format;
       else
@@ -215,8 +224,9 @@ final class Archive {
     return def;
   }
 
-  private static void checkCount(int count) throws IOException {
-    if (count < 1 || count > MAX_STYLES) throw new IOException("一个文件可包含 1 至 128 个样式");
+  private static void checkCount(int count, boolean backup) throws IOException {
+    int max = backup ? MAX_BACKUP_STYLES : MAX_STYLES;
+    if (count < 1 || count > max) throw new IOException("一个文件可包含 1 至 " + max + " 个样式，请分批处理");
   }
 
   // Keep references only when both ends of a link were in this export.
@@ -239,7 +249,7 @@ final class Archive {
     if (!"wushi".equals(root.optString("format"))) throw new IOException("请选择雾时导出的 ZIP 文件");
     if (root.optInt("version") != 1) throw new IOException("不支持此备份版本，请更新应用");
     JSONArray designs = root.getJSONArray("designs");
-    checkCount(designs.length());
+    checkCount(designs.length(), root.optBoolean("backup", false));
     List<Design> out = new ArrayList<>();
     for (int i = 0; i < designs.length(); i++) {
       Design d = Design.parse(designs.getJSONObject(i).toString());

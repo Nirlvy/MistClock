@@ -7,7 +7,7 @@ platform=${PLATFORM_JAR:-${ANDROID_HOME:-}/platforms/android-35/android.jar}
 sdk=37
 r="$root/out/api37"
 platforms="$r/libs"
-if [[ $# -eq 0 ]]; then set -- StudioTest ArtTest ArchiveTest DataTest ThemeTest; fi
+if [[ $# -eq 0 ]]; then set -- StudioTest ArtTest ArchiveTest DataTest ThemeTest EditorRegressionTest ThemeRegressionTest; fi
 [[ -f "$r/libs/robolectric-4.18.1.jar" ]] || { echo "Run python3 tests/fetch37.py first"; exit 1; }
 a="$p/app"
 export WUSHI_METEO_FIXTURES="$p/tests/fixtures"

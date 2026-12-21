@@ -68,7 +68,7 @@ final class Art {
     boolean sawWeather = false;
     for (Layer l : d.layers)
       if (Design.weather(l.type)) {
-        if (visible(l)) return;
+        if (l.alpha >= .01f && visible(l)) return;
         sawWeather = true;
       }
     if (!sawWeather) return;
@@ -229,6 +229,7 @@ final class Art {
     final String[] lines;
     final String mark;
     final DigitFace digits;
+    final DigitLayout layout;
     float markWidth, textOffset;
     final boolean shown;
     final float step;
@@ -251,13 +252,16 @@ final class Art {
       paint.setTextSize(l.size);
       paint.setTextSkewX(l.skew);
       paint.setTextAlign(Paint.Align.CENTER);
-      paint.setLetterSpacing(l.spacing / Math.max(1f, l.size));
+      String pattern=ThemeWriter.digits(l);
+      if(pattern!=null && (pattern.length()!=text.length() || !TallDigits.supports(text))) pattern=null;
+      paint.setLetterSpacing(pattern==null ? l.spacing / Math.max(1f, l.size) : 0);
       paint.setFontFeatureSettings("tnum");
       paint.setHinting(Paint.HINTING_OFF);
       step = l.size * l.lineSpacing;
       digits=Design.clock(l.type) && TallDigits.supports(text)
           ? "matrix".equals(l.font) ? new MatrixDigits(l)
           : "tall".equals(l.font) ? new TallDigits(l) : null : null;
+      layout=pattern==null ? null : new DigitLayout(l,pattern,paint,digits);
       Rect ink = new Rect();
       int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
       w = 1;
@@ -272,13 +276,23 @@ final class Art {
       if (!mark.isEmpty()) w = lines[0].isEmpty() ? markWidth : w + textOffset * 2;
       h = Math.max(markWidth, Math.max(1, maxY - minY));
       oy = -(maxY + minY) / 2f;
-      if(digits!=null){
+      if(ThemeText.calendar(l)) {
+        w=13*l.size;
+        h=6*step+l.size;
+        paint.getTextBounds("28",0,2,ink);
+        oy=-(ink.top+ink.bottom)/2f-3*step;
+      } else if (layout!=null) {
+        w=layout.width;
+        h=layout.height;
+        oy=layout.baseline-(lines.length-1)*step/2;
+      } else if(digits!=null){
         w=1;
         for(String line:lines)w=Math.max(w,digits.width(line));
         h=digits.height()+(lines.length-1)*step;
         oy=-(lines.length-1)*step/2;
       }
-      fit = l.maxWidth > 0 ? Math.min(1, l.maxWidth / Math.max(1, w * l.wide)) : 1;
+      float measure=ThemeText.fittingWidth(l,paint,w);
+      fit = l.maxWidth > 0 ? Math.min(1, l.maxWidth / Math.max(1, measure * l.wide)) : 1;
       cx = l.x;
       cy = l.y;
     }
@@ -303,8 +317,11 @@ final class Art {
 
   float advance(Layer l, String digit) {
     Run r=run(l);
-    return r.digits==null?r.paint.measureText(digit):r.digits.width(digit);
+    if (r.digits!=null) return r.digits.width(digit);
+    return r.paint.measureText(digit)+(r.layout!=null ? Math.max(0,digit.length()-1)*l.spacing : 0);
   }
+
+  DigitLayout digitLayout(Layer l) { return run(l).layout; }
 
   // Draw a single clock cell with the editor's own shader, font and baseline.
   Bitmap cell(Layer l, String digit, float width, float height, int pixels, int rows) {
@@ -312,14 +329,20 @@ final class Art {
   }
 
   Bitmap cell(Layer l,String digit,float width,float height,int pixels,int rows,boolean secondary) {
+    return cell(l,digit,width,height,pixels,rows,secondary,0,0);
+  }
+
+  Bitmap cell(Layer l,String digit,float width,float height,int pixels,int rows,boolean secondary,
+              float x,float y) {
     Run r = run(l);
     Bitmap result = Bitmap.createBitmap(pixels, rows, Bitmap.Config.ARGB_8888);
     Canvas canvas = new Canvas(result);
     canvas.translate(pixels / 2f, rows / 2f);
     canvas.scale(pixels / width, rows / height);
+    canvas.translate(-x,-y);
     Rect bounds = new Rect();
     r.paint.getTextBounds("08", 0, 2, bounds);
-    glyph(canvas, r, l, digit, 0, r.digits==null?-(bounds.top+bounds.bottom)/2f:0,
+    glyph(canvas, r, l, digit, x, y+(r.digits==null?-(bounds.top+bounds.bottom)/2f:0),
         secondary?parse(l.color2,ink(l)):ink(l));
     return result;
   }
@@ -389,11 +412,17 @@ final class Art {
   }
 
   void layer(Canvas canvas, Layer l) {
+    layer(canvas,l,null);
+  }
+
+  void layer(Canvas canvas, Layer l, ThemeWriter.Frame frame) {
     Run r = run(l);
     if (!r.shown || l.alpha <= 0) return;
     int save = canvas.save();
-    canvas.translate(r.cx, r.cy);
+    if(frame==null) canvas.translate(r.cx, r.cy);
+    else canvas.translate(frame.x+frame.sx*r.cx,frame.y+frame.sy*r.cy);
     canvas.rotate(l.angle);
+    if(frame!=null) canvas.scale(frame.textX(l),frame.textY(l));
     canvas.scale(r.fit * l.wide, r.fit * l.stretch);
     if (l.alpha < .999f) {
       // Group the rim, glyph, wallpaper sample and shadow before changing
@@ -404,6 +433,35 @@ final class Art {
     }
     boolean split = photo != null && "perchar".equals(d.ink) && "auto".equals(l.color);
     int color = ink(l);
+    if(ThemeText.calendar(l)) {
+      for(int row=0;row<r.lines.length;row++) {
+        String[] days=r.lines[row].split(" ",-1);
+        for(int column=0;column<days.length;column++) {
+          String label=days[column].replace("\u2007","");
+          if(!label.isEmpty())
+            glyph(canvas,r,l,label,(column-3)*1.9f*l.size,r.oy+r.step*row,color);
+        }
+      }
+      canvas.restoreToCount(save);
+      return;
+    }
+    if (r.layout!=null) {
+      for(DigitLayout.Slot slot:r.layout.slots) {
+        String ch=r.lines[slot.row].substring(slot.column,slot.column+1);
+        int tint=color;
+        if(slot.secondary(l)) tint=parse(l.color2,color);
+        else if(split) {
+          double a=Math.toRadians(l.angle);
+          float dx=slot.x*r.fit*l.wide, dy=slot.y*r.fit*l.stretch;
+          tint=select(l,r.cx+(float)(dx*Math.cos(a)-dy*Math.sin(a)),
+              r.cy+(float)(dx*Math.sin(a)+dy*Math.cos(a)),
+              advance(l,ch)*r.fit*l.wide,l.size*r.fit*l.stretch*.75f);
+        }
+        glyph(canvas,r,l,ch,slot.x,slot.y+r.layout.baseline,tint);
+      }
+      canvas.restoreToCount(save);
+      return;
+    }
     if (!r.mark.isEmpty()) {
       float x = (r.markWidth - r.w) / 2;
       int shade =
@@ -432,7 +490,7 @@ final class Art {
           float advance=r.paint.measureText(ch);
           glyph(canvas,r,l,ch,cursor+advance/2,y,
               j>pivot&&!ch.equals(":")?parse(l.color2,color):color);
-          cursor+=advance;
+          cursor+=advance+l.spacing;
         }
       } else if (!split || line.length() > 96 || r.digits!=null) {
         glyph(canvas, r, l, line, r.textOffset, y, color);

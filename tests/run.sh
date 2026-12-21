@@ -4,7 +4,7 @@ p=$(cd "$(dirname "$0")/.." && pwd)
 sdk=${1:-35}
 [[ "$sdk" = 31 || "$sdk" = 35 ]] || { echo 'Expected 31 or 35'; exit 1; }
 if [[ $# -gt 0 ]]; then shift; fi
-if [[ $# -eq 0 ]]; then set -- StudioTest ArtTest ArchiveTest DataTest ThemeTest; fi
+if [[ $# -eq 0 ]]; then set -- StudioTest ArtTest ArchiveTest DataTest ThemeTest EditorRegressionTest ThemeRegressionTest; fi
 b=${BT_PATH:-${ANDROID_HOME:-}/build-tools/35.0.0}
 platform=${PLATFORM_JAR:-${ANDROID_HOME:-}/platforms/android-35/android.jar}
 r=${ROBO_PATH:-$p/tests}
