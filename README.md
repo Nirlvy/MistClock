@@ -6,6 +6,16 @@
 
 上图使用「小米 HyperOS · 晨光」模板和「iOS · 液态」字效，数字宽 106%、高 116%。两幅预览使用示例天气。
 
+## 未发布
+
+### 2026-12-26
+
+- 从文件导入时，确认页和最终导入使用同一份临时副本。若副本失效，请重新选文件。取消导入不会新增作品。作品库写入失败时，雾时会撤回本批新增的记录和素材。大批量导入后列表只刷新一次。
+- 首次设置自动换版时，选好备用作品才会生效。取消选择后可以照常导出。一次撤销可同时恢复条件和目标。取消全选后旋转屏幕，图层保持未选中。
+- 拆分已旋转的时间时，时分沿原方向排布。拆分限宽的等宽数字时，保留数字缩放和字间距。
+- 导出的主题按天气实际返回的行数显示预报。缺少今日天气时，雨天和无雨条件都不触发。两层共用同一位置时，雨天与无雨、同一时区的白天与夜间或周一至周五与周末，都能保留各自的完整点击区域。
+- Android 12 和 15 的测试依赖下载中断后，重新运行准备命令可补齐缺失的文件。复现步骤与验证范围见[验收台账](docs/findings.csv)。
+
 ## 安装和更新
 
 登录 GitHub，打开 [Android 构建记录](https://github.com/Nirlvy/MistClock/actions/workflows/android.yml?query=branch%3Amain)，选择最近一次 `test` 和 `sign` 都成功的构建。在 **Artifacts** 中下载 `MistClock-release`，解压后安装 APK。每份构建产物保留 14 天。
@@ -80,6 +90,7 @@
 
 ```sh
 bash build.sh app
+python3 -m unittest discover -s tests -p 'test_*.py'
 (cd tests && python3 fetch.py)
 bash tests/run.sh 31
 bash tests/run.sh 35

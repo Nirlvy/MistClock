@@ -66,6 +66,168 @@ public class EditorRegressionTest {
     press(ShadowDialog.getLatestDialog().getWindow().getDecorView(), item);
   }
 
+  private InputStream backup(Design design) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    Archive.write(a, bytes, Collections.singletonList(design), true);
+    return new ByteArrayInputStream(bytes.toByteArray());
+  }
+
+  private void previewImport(Uri source, Design design) throws Exception {
+    a.designMenu();
+    menu("从文件导入");
+    assertEquals(Intent.ACTION_OPEN_DOCUMENT,
+        shadowOf(a).getNextStartedActivityForResult().intent.getAction());
+    shadowOf(a.getContentResolver()).registerInputStream(source, backup(design));
+    a.onActivityResult(a.LOAD, Activity.RESULT_OK, new Intent().setData(source));
+    flush();
+    assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(),
+        design.name + "   " + design.layers.size() + " 层"));
+    assertTrue(Store.all(a).isEmpty());
+  }
+
+  @Test public void importUsesTheArchiveShownInTheConfirmationSheet() throws Exception {
+    Uri source = Uri.parse("content://local.test/library.zip");
+    Design selected = a.templates.get(0);
+    selected.desktopZoom = 118;
+    previewImport(source, selected);
+    shadowOf(a.getContentResolver()).registerInputStream(source, backup(a.templates.get(1)));
+    int[] added = {0};
+    a.content.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+      @Override public void onChildViewAdded(View parent, View child) { added[0]++; }
+      @Override public void onChildViewRemoved(View parent, View child) {}
+    });
+    menu("导入到我的样式");
+    flush();
+    assertEquals("Build the gallery once per batch", a.content.getChildCount(), added[0]);
+    assertEquals("我的", a.filter);
+    assertEquals(0, a.tab);
+    List<Design> saved = Store.all(a);
+    assertEquals(1, saved.size());
+    assertEquals(selected.name, saved.get(0).name);
+    assertEquals(118, saved.get(0).desktopZoom);
+    assertEquals(saved.get(0).id, a.d.id);
+  }
+
+  @Test public void cancellingTheTargetPickerLeavesTheClockExportable() {
+    String initial = a.d.json();
+    a.ruleSheet();
+    menu("触发条件");
+    menu("下雨时");
+    ShadowDialog.getLatestDialog().cancel();
+    assertEquals(initial, a.d.json());
+    assertTrue(a.past.isEmpty());
+    a.install();
+    assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "仅保存 MTZ"));
+  }
+
+  @Test public void ruleAndTargetUndoInOneStep() {
+    Design other = a.templates.get(1);
+    Store.save(a, other);
+    String initial = a.d.json();
+    a.ruleSheet();
+    menu("触发条件");
+    menu("下雨时");
+    menu(other.name);
+    assertEquals("rain", a.d.rule);
+    assertEquals(other.id, a.d.alt);
+    a.restore(a.past, a.future);
+    assertEquals(initial, a.d.json());
+    a.restore(a.future, a.past);
+    assertEquals(other.id, a.d.alt);
+    assertEquals("rain", a.d.rule);
+  }
+
+  @Test public void rotatedClockSplitsAlongItsOwnAxes() {
+    for (boolean stacked : new boolean[] {false, true}) {
+      a.d = new Design();
+      Design.Layer clock = a.d.add("time", 200, 106, 42);
+      clock.format = stacked ? "HH\nmm" : "HH:mm";
+      clock.angle = 90;
+      clock.lineSpacing = 1.5f;
+      a.first();
+      String initial = a.d.json();
+      a.splitTime(clock);
+      Design.Layer hour = a.d.layers.get(0), minute = a.d.layers.get(a.d.layers.size()-1);
+      if (stacked) {
+        assertEquals(63, hour.x - minute.x, .01f);
+        assertEquals(hour.y, minute.y, .01f);
+      } else {
+        assertEquals(hour.x, minute.x, .01f);
+        assertTrue(hour.y < clock.y && minute.y > clock.y);
+      }
+      for (Design.Layer part : a.d.layers) assertEquals(clock.angle, part.angle, 0);
+      a.restore(a.past, a.future);
+      assertEquals(initial, a.d.json());
+    }
+  }
+
+  @Test public void splitKeepsSpacingAndScaleOfFittedDigits() {
+    for (String pattern : new String[]{"HH:mm", "HH:mm:ss", "HH mm", "HH.mm"}) {
+      a.d = new Design();
+      Design.Layer clock = a.d.add("time", 200, 106, 84);
+      Finish.GLASS.apply(clock);
+      clock.format = pattern;
+      clock.spacing = 9;
+      clock.maxWidth = 132;
+      a.first();
+      Art before = a.art(a.d);
+      DigitLayout row = before.digitLayout(clock);
+      float scale = before.scale(clock);
+      assertTrue(scale < 1);
+      a.splitTime(clock);
+      Art after = a.art(a.d);
+      int column = 0;
+      for (Design.Layer part : a.d.layers) {
+        if ("colon".equals(part.type)) { column++; continue; }
+        assertEquals(pattern + " " + part.type, scale, after.scale(part), .001f);
+        for (DigitLayout.Slot slot : after.digitLayout(part).slots) {
+          int index = column++;
+          DigitLayout.Slot original = row.slots.stream().filter(s -> s.column == index).findFirst().get();
+          assertEquals(clock.x + original.x * scale * clock.wide,
+              part.x + slot.x * after.scale(part) * part.wide, .01f);
+        }
+      }
+      assertEquals(pattern.length(), column);
+    }
+  }
+
+  @Test public void cancelledOrExpiredImportLeavesNoWorksOrSnapshots() throws Exception {
+    Uri uri = Uri.parse("content://local.test/preview.zip");
+    File imports = new File(a.getCacheDir(), "imports");
+    previewImport(uri, a.d);
+    ShadowDialog.getLatestDialog().cancel();
+    flush();
+    assertTrue(Store.all(a).isEmpty());
+    assertEquals(0, imports.list().length);
+    previewImport(uri, a.d);
+    File[] staged = imports.listFiles();
+    assertEquals(1, staged.length);
+    assertTrue(staged[0].delete());
+    shadowOf(a.getContentResolver()).registerInputStream(uri, backup(a.templates.get(1)));
+    menu("导入到我的样式");
+    flush();
+    assertTrue(Store.all(a).isEmpty());
+    previewImport(uri, a.d);
+    controller.recreate();
+    a = controller.get();
+    flush();
+    assertTrue(Store.all(a).isEmpty());
+    assertEquals(0, imports.list().length);
+  }
+
+  @Test public void recreationKeepsAnExplicitlyClearedSelection() {
+    a.go(1);
+    press(a.content, "批量操作");
+    menu("取消全选");
+    assertTrue(a.marked().isEmpty());
+    controller.recreate();
+    a = controller.get();
+    assertTrue(a.marked().isEmpty());
+    assertNull(a.selected());
+    press(a.content, "批量操作");
+    assertNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "删除所选"));
+  }
+
   @Test public void shareUsesSelectedSnapshotAfterRecreation() throws Exception {
     Design selected = Styles.all().get(1);
     selected.desktopZoom = 117;

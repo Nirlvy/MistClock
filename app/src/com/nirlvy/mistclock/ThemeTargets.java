@@ -8,17 +8,28 @@ import java.util.*;
 final class ThemeTargets {
   private static final class Target {
     final RectF box;
-    final String command, when;
-    Target(RectF box,String command,String when) {
+    final String command, when, rule, zone;
+    Target(RectF box,String command,String when,String rule,String zone) {
       this.box=box;
       this.command=command;
       this.when=when;
+      this.rule=rule;
+      this.zone=zone;
+    }
+
+    boolean exclusiveWith(String other, String otherZone) {
+      // Weather is shared. Civil times are complementary only in the same time zone.
+      if (rule.equals("rain")) return other.equals("dry");
+      if (rule.equals("dry")) return other.equals("rain");
+      if (!zone.equals(otherZone)) return false;
+      return rule.equals("day") && other.equals("night") || rule.equals("night") && other.equals("day")
+          || rule.equals("weekday") && other.equals("weekend") || rule.equals("weekend") && other.equals("weekday");
     }
   }
 
   private final List<Target> targets=new ArrayList<>();
 
-  void add(ThemeWriter.Frame frame,Art art,Layer l,float zoom,String command,String when) {
+  void add(ThemeWriter.Frame frame,Art art,Layer l,float zoom,String command,String when,String zone) {
     RectF box=frame.bounds(art,l);
     float width=Math.max(72*zoom,box.width()),height=Math.max(80*zoom,box.height());
     if(l.angle==0) {
@@ -28,11 +39,10 @@ final class ThemeTargets {
     box.inset((box.width()-width)/2,(box.height()-height)/2);
     for(Target prev:targets) {
       if(prev.command.equals(command) || !RectF.intersects(prev.box,box)) continue;
-      // Complementary day and night layers can safely use the same space.
-      if(("!"+prev.when).equals(when) || ("!"+when).equals(prev.when))continue;
+      if(prev.exclusiveWith(l.when, zone))continue;
       divide(prev.box,box);
     }
-    targets.add(new Target(box,command,when));
+    targets.add(new Target(box,command,when,l.when,zone));
   }
 
   private static void divide(RectF a,RectF b) {

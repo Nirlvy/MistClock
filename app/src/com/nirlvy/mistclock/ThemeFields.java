@@ -41,7 +41,7 @@ final class ThemeFields {
       case "rain": case "dry":
         String desc = field("description");
         String wet = "(strContains(" + desc + ",'雨')||strContains(" + desc + ",'雪'))";
-        return "(len(" + desc + ")**" + ("dry".equals(rule) ? "!" : "") + wet + ")";
+        return "(gt(#weatherRows,0)**len(" + desc + ")**" + ("dry".equals(rule) ? "!" : "") + wet + ")";
       default: return "1";
     }
   }
@@ -50,9 +50,16 @@ final class ThemeFields {
     return "ifelse(len(" + column + ")," + exp + ",'')";
   }
 
-  private String forecast(int i) {
-    String t = field("temperature_range",i);
-    return guarded(t, field("description",i) + "+' '+" + t);
+  private String forecast(boolean three) {
+    StringJoiner days = new StringJoiner("+"), available = new StringJoiner("||");
+    for (int i = 1; i <= (three ? 3 : 1); i++) {
+      String t = field("temperature_range", i), sky = field("description", i);
+      String present = "(gt(#weatherRows," + i + ")**len(" + t + "))";
+      String prefix = !three ? "'明天 '+" : i == 1 ? "" : "ifelse(" + available + ",'  ','')+";
+      days.add("ifelse(" + present + "," + prefix + guarded(sky, sky + "+' '") + "+" + t + ",'')");
+      available.add(present);
+    }
+    return days.toString();
   }
 
   private String icon() {
@@ -96,9 +103,7 @@ final class ThemeFields {
         if (l.format.equals("rise")) return sun("sunrise");
         if (l.format.equals("set")) return sun("sunset");
         return sun("sunrise")+"+'  '+"+sun("sunset");
-      case "forecast":
-        return "three".equals(l.format) ? forecast(1)+"+'  '+"+forecast(2)+"+'  '+"+forecast(3)
-            : guarded(field("temperature_range",1),"'明天 '+"+forecast(1));
+      case "forecast": return forecast("three".equals(l.format));
       default: throw new IllegalArgumentException("无法导出该天气字段");
     }
   }

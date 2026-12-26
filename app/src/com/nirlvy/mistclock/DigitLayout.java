@@ -27,11 +27,12 @@ final class DigitLayout {
   }
 
   final List<Slot> slots = new ArrayList<>();
-  final float width, height, baseline, cellWidth, cellHeight;
+  final float width, height, baseline, cellWidth, cellHeight, digitWidth;
 
   DigitLayout(Layer l, String pattern, Paint paint, DigitFace face) {
     float digit=0;
     for (int i=0;i<=9;i++) digit=Math.max(digit,advance(paint,face,(char)('0'+i)));
+    digitWidth=digit;
     String[] rows=pattern.split("\n",-1);
     float longest=1, step=l.size*l.lineSpacing;
     for(int i=0;i<rows.length;i++) {

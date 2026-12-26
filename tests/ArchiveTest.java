@@ -3,11 +3,14 @@ package com.nirlvy.mistclock;
 import static org.junit.Assert.*;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import java.io.*;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
@@ -93,6 +96,47 @@ public class ArchiveTest {
 
   private Set<String> files() {
     return new HashSet<>(Arrays.asList(c.getFilesDir().list()));
+  }
+
+  @Test public void failedLibraryCommitRollsBackBatchAndOnlyItsNewAssets() throws Exception {
+    Design previous = Styles.all().get(0);
+    Store.save(c, previous);
+    SharedPreferences store = Store.lib(c);
+    Map<String, ?> before = store.getAll();
+    Set<String> originals = files();
+    File snapshot = PendingZip.temporaryFile(c, "imports");
+    Files.write(snapshot.toPath(), write(true, main, night));
+
+    // A failed disk write can still leave the edited preferences visible in memory.
+    ClassLoader loader = getClass().getClassLoader();
+    Context unavailable = new ContextWrapper(c) {
+      @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+        return (SharedPreferences) Proxy.newProxyInstance(loader, new Class[]{SharedPreferences.class},
+            (proxy, method, args) -> {
+              if (!"edit".equals(method.getName())) return method.invoke(store, args);
+              SharedPreferences.Editor editor = store.edit();
+              return Proxy.newProxyInstance(loader, new Class[]{SharedPreferences.Editor.class},
+                  (p, m, a) -> {
+                    if ("commit".equals(m.getName())) {
+                      editor.apply();
+                      return false;
+                    }
+                    Object value = m.invoke(editor, a);
+                    return value == editor ? p : value;
+                  });
+            });
+      }
+    };
+    IOException error = assertThrows(IOException.class, () -> Archive.importStyles(unavailable, snapshot));
+    assertTrue(error.getMessage().contains("保存"));
+    assertEquals(originals, files());
+    assertEquals(before.keySet(), store.getAll().keySet());
+    assertEquals(before, store.getAll());
+    List<Design> imported = Archive.importStyles(c, snapshot);
+    assertEquals(3, Store.all(c).size());
+    assertEquals(imported.get(1).id, Store.get(c, imported.get(0).id).alt);
+    assertTrue(Design.exists(c, imported.get(0).wallpaper));
+    assertTrue(Design.exists(c, imported.get(0).layers.get(0).fontFile));
   }
 
   private static List<String> entries(byte[] bytes) throws IOException {

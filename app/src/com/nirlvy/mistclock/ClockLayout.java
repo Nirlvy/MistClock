@@ -69,6 +69,13 @@ final class ClockLayout {
     return l;
   }
 
+  private static void place(Design d, Layer part, RectF box, float dx, float dy) {
+    double angle = Math.toRadians(part.angle);
+    float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+    part.x = Design.clamp(box.centerX() + dx * cos - dy * sin, 0, d.width);
+    part.y = Design.clamp(box.centerY() + dx * sin + dy * cos, 0, d.height);
+  }
+
   /** An unsupported custom pattern stays intact instead of losing fields. */
   static List<Layer> split(Design d, Layer l, Art art, Data values) {
     String pattern = ThemeFields.dateFormat(l);
@@ -98,9 +105,22 @@ final class ClockLayout {
     RectF box = art.bounds(l);
     if (stacked) {
       float half = l.size * l.lineSpacing * l.stretch * art.scale(l) / 2;
-      for (int i=0; i<2; i++) {
-        parts.get(i).x = box.centerX();
-        parts.get(i).y = Design.clamp(box.centerY() + (i==0 ? -half : half), 0, d.height);
+      place(d, parts.get(0), box, 0, -half);
+      place(d, parts.get(1), box, 0, half);
+      return parts;
+    }
+    // Tabular digits have a fixed advance. Keep gaps between parts out of their width caps.
+    DigitLayout row = art.digitLayout(l);
+    if (row != null) {
+      float scale = l.wide * art.scale(l);
+      float cursor = -row.width / 2;
+      for (Layer item : parts) {
+        String text = values.text(item);
+        float width = "colon".equals(item.type) ? art.advance(l, text)
+            : row.digitWidth * text.length() + l.spacing * (text.length() - 1);
+        place(d, item, box, (cursor + width / 2) * scale, 0);
+        item.maxWidth = Math.min(d.width, Math.max(1, width) * scale);
+        cursor += width + l.spacing;
       }
       return parts;
     }
@@ -115,8 +135,7 @@ final class ClockLayout {
     for (int i=0; i<parts.size(); i++) {
       Layer item = parts.get(i);
       float width = box.width() * widths[i] / sum;
-      item.x = Design.clamp(cursor + width / 2, 0, d.width);
-      item.y = box.centerY();
+      place(d, item, box, cursor + width / 2 - box.centerX(), 0);
       item.maxWidth = Math.min(d.width, width);
       cursor += width;
     }

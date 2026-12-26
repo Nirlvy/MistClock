@@ -86,7 +86,19 @@ final class Store {
         throw new java.io.IOException("样式编号重复，请重新导入");
       edit.putString("style/"+d.id,d.json()).putLong("at/"+d.id,position--);
     }
-    if(!edit.commit())throw new java.io.IOException("未能保存作品，请检查可用空间");
+    // SharedPreferences publishes to memory before its disk write finishes. These IDs are
+    // new, so remove only this batch if the write fails, leaving unrelated changes intact.
+    boolean saved = false;
+    try {
+      saved = edit.commit();
+      if (!saved) throw new java.io.IOException("未能保存作品，请检查可用空间");
+    } finally {
+      if (!saved) {
+        SharedPreferences.Editor rollback = store.edit();
+        for (Design d : designs) rollback.remove("style/" + d.id).remove("at/" + d.id);
+        rollback.apply();
+      }
+    }
   }
 
   static void trash(Context c, Design d) {

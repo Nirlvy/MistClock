@@ -245,6 +245,53 @@ public class ThemeRegressionTest {
     }
   }
 
+  @Test public void exclusiveShortcutsUseTheWholeLayerInEachState() throws Exception {
+    for (String[] rules : new String[][] {{"day","night"}, {"weekday","weekend"}, {"rain","dry"}}) {
+      Design d = new Design();
+      Layer first = d.add("date", 200, 80, 20);
+      first.maxWidth = 160;
+      first.action = "clock";
+      first.when = rules[0];
+      RectF alone = area(first(xml(d), "Button"));
+      Layer second = first.copy();
+      second.uid = Design.uuid();
+      second.action = "calendar";
+      second.when = rules[1];
+      d.layers.add(second);
+      NodeList buttons = xml(d).getElementsByTagName("Button");
+      assertEquals(2, buttons.getLength());
+      for (int i = 0; i < 2; i++)
+        assertEquals(rules[i], alone, area((Element) buttons.item(i)));
+      if (!"rain".equals(rules[0])) {
+        second.zone = "Pacific/Kiritimati";
+        buttons = xml(d).getElementsByTagName("Button");
+        assertFalse(RectF.intersects(area((Element) buttons.item(0)), area((Element) buttons.item(1))));
+      }
+    }
+  }
+
+  @Test public void weatherRulesAndForecastRespectAvailableRows() throws Exception {
+    Design d = new Design();
+    d.add("date", 200, 45, 18).when = "rain";
+    d.add("date", 200, 45, 18).when = "dry";
+    Layer forecast = d.add("forecast", 200, 110, 16);
+    forecast.format = "three";
+    Document manifest = xml(d);
+    assertEquals("weatherRows", first(manifest, "ContentProviderBinder").getAttribute("countName"));
+    NodeList dates = manifest.getElementsByTagName("DateTime");
+    assertEquals(2, dates.getLength());
+    for (int i = 0; i < 2; i++) {
+      String visible = ((Element) dates.item(i).getParentNode()).getAttribute("visibility");
+      assertTrue(visible, visible.contains("#weatherRows") && visible.contains("len(@ws_description_0)"));
+    }
+    String exp = first(manifest, "Text").getAttribute("textExp");
+    for (int i = 1; i <= 3; i++) assertTrue(exp, exp.contains("gt(#weatherRows," + i + ")"));
+    forecast.format = "";
+    exp = first(xml(d), "Text").getAttribute("textExp");
+    assertTrue(exp, exp.contains("gt(#weatherRows,1)"));
+    assertFalse(exp.contains("temperature_range_2"));
+  }
+
   private static String target(Element e) {
     return ((Element)e.getElementsByTagName("IntentCommand").item(0)).getAttribute("package");
   }

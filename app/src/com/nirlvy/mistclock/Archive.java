@@ -19,6 +19,7 @@ final class Archive {
   private Archive() {}
 
   private static final int MIB = 1024 * 1024, MANIFEST_LIMIT = 2 * MIB, TOTAL_LIMIT = 64 * MIB;
+  private static final int ZIP_LIMIT = TOTAL_LIMIT + MIB;
   private static final int MAX_STYLES = 128, MAX_ASSETS = 128;
   // Private libraries may contain more designs. Keep the same byte and media budgets.
   static final int MAX_BACKUP_STYLES = 512;
@@ -267,7 +268,25 @@ final class Archive {
     return out;
   }
 
+  static void snapshot(InputStream in, File file) throws IOException {
+    try (OutputStream out = new FileOutputStream(file)) {
+      pump(in, out, ZIP_LIMIT);
+    }
+  }
+
   static List<Design> read(Context c, InputStream in, boolean includeAssets) throws IOException {
+    return read(c, in, includeAssets, false);
+  }
+
+  static List<Design> importStyles(Context c, File snapshot) throws IOException {
+    if (!snapshot.isFile()) throw new IOException("导入缓存已失效，请重新选择文件");
+    try (InputStream in = new FileInputStream(snapshot)) {
+      return read(c, in, true, true);
+    }
+  }
+
+  private static List<Design> read(Context c, InputStream in, boolean includeAssets, boolean save)
+      throws IOException {
     List<File> created = new ArrayList<>();
     boolean success = false;
     try {
@@ -313,6 +332,8 @@ final class Archive {
         if (!assets.isEmpty()) throw new IOException("部分素材缺失，请重新导出");
         bounded.finish(files);
       }
+      // Only keep newly extracted files once the entire batch has been saved.
+      if (save) Store.importStyles(c, styles);
       success = true;
       return styles;
     } catch (JSONException | RuntimeException | StackOverflowError ex) {
@@ -418,7 +439,7 @@ final class Archive {
       int n = in.read(b, off, len);
       if (n > 0) {
         size += n;
-        if (size > TOTAL_LIMIT + MIB) throw new IOException("压缩包过大");
+        if (size > ZIP_LIMIT) throw new IOException("压缩包过大");
         int keep = Math.min(n, tail.length);
         System.arraycopy(tail, keep, tail, 0, tail.length - keep);
         System.arraycopy(b, off + n - keep, tail, tail.length - keep, keep);

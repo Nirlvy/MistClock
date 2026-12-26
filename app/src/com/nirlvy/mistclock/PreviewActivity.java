@@ -103,7 +103,9 @@ public final class PreviewActivity extends Ui {
     }
     if (d == null) d = Store.draft(this, 0);
     if (d == null) d = templates.get(0).copy();
-    if (d.find(sel) == null) first();
+    // An empty saved selection is the result of “取消全选”, not a missing layer.
+    if (state == null || !state.containsKey("selected") || (!sel.isEmpty() && d.find(sel) == null))
+      first();
     buildUi();
     rebuild(false);
     if (Build.VERSION.SDK_INT >= 33)
@@ -153,6 +155,7 @@ public final class PreviewActivity extends Ui {
 
   @Override
   protected void onDestroy() {
+    if (importSheet != null) importSheet.dismiss();
     handler.removeCallbacksAndMessages(null);
     super.onDestroy();
   }
@@ -473,6 +476,11 @@ public final class PreviewActivity extends Ui {
   }
 
   void load(Design a) {
+    loadDesign(a);
+    rebuild(true);
+  }
+
+  private void loadDesign(Design a) {
     before();
     Design prev = d;
     d = a.copy();
@@ -490,7 +498,6 @@ public final class PreviewActivity extends Ui {
     first();
     prefs().edit().putLong("recent/" + tag(a), System.currentTimeMillis()).apply();
     persist();
-    rebuild(true);
   }
 
   void gallery() {
@@ -505,10 +512,9 @@ public final class PreviewActivity extends Ui {
           rebuild(false);
         });
     List<Design> list = new ArrayList<>();
-    List<Design> mine = Store.all(this);
     if (!filter.equals("我的")) list.addAll(templates);
-    if (!query.isEmpty() && filter.equals("全部")) list.addAll(mine);
-    if (Arrays.asList("我的", "收藏", "最近").contains(filter)) list.addAll(mine);
+    if ((!query.isEmpty() && filter.equals("全部"))
+        || Arrays.asList("我的", "收藏", "最近").contains(filter)) list.addAll(Store.all(this));
     list.removeIf(
         a -> {
           boolean foreign = a.family.matches("^(苹果|三星|谷歌) .*");
@@ -2620,30 +2626,25 @@ public final class PreviewActivity extends Ui {
                 "关闭|" + WHEN_NAMES,
                 d.rule,
                 k -> {
-                  change(() -> d.rule = k);
-                  if (!k.equals("none") && d.alt.isEmpty())
-                    chooseSaved(
-                        "选择要显示的样式",
-                        v ->
-                            change(
-                                () -> {
-                                  d.alt = v;
-                                  if (v.isEmpty()) d.rule = "none";
-                                }));
+                  if (!k.equals("none") && Store.get(this, d.alt) == null)
+                    chooseSaved("选择要显示的样式", v -> setRule(k, v));
+                  else setRule(k, d.alt);
                 }));
     s.option(
         "切换到",
         savedLabel(d.alt),
-        () ->
-            chooseSaved(
-                "选择样式",
-                v ->
-                    change(
-                        () -> {
-                          d.alt = v;
-                          if (v.isEmpty()) d.rule = "none";
-                        })));
+        () -> chooseSaved("选择样式", v -> setRule(d.rule, v)));
     s.show();
+  }
+
+  // Picking a condition and its first target is one edit. Dismissing the picker changes neither.
+  private void setRule(String condition, String target) {
+    String rule = target.isEmpty() ? "none" : condition;
+    if (rule.equals(d.rule) && target.equals(d.alt)) return;
+    change(() -> {
+      d.rule = rule;
+      d.alt = target;
+    });
   }
 
   void nightSheet() {
@@ -2673,6 +2674,7 @@ public final class PreviewActivity extends Ui {
   boolean preparingZip, includePaper;
   String fontTarget = "";
   PendingZip pendingZip;
+  private Sheet importSheet;
 
   void storeFiles(Bundle b) {
     if (pendingZip != null) pendingZip.save(b);
@@ -2796,10 +2798,14 @@ public final class PreviewActivity extends Ui {
                   if (!isDestroyed() && !isFinishing()) r.run();
                 });
           } catch (Exception | OutOfMemoryError ex) {
-            String m = ex.getMessage();
-            runOnUiThread(() -> toast("未完成，请检查文件" + (m != null ? "  " + cut(m, 64) : "")));
+            fileError(ex);
           }
         });
+  }
+
+  private void fileError(Throwable ex) {
+    String m = ex.getMessage();
+    runOnUiThread(() -> toast("未完成，请检查文件" + (m != null ? "  " + cut(m, 64) : "")));
   }
 
   InputStream open(Uri u) throws IOException {
@@ -2924,44 +2930,75 @@ public final class PreviewActivity extends Ui {
             return () -> toast("已导出 PNG 图片");
           });
     }
-    if (req == LOAD) importZip(uri, false);
+    if (req == LOAD) importZip(uri);
   }
 
-  void importZip(Uri uri, boolean commit) {
-    task(
-        () -> {
-          List<Design> list;
-          try (InputStream in = open(uri)) {
-            list = Archive.read(this, in, commit);
-          }
-          if (list.isEmpty()) throw new IOException("没有可用样式");
-          if (commit) {
-            Store.importStyles(this,list);
-            return () -> {
-              filter = "我的";
-              query = "";
-              go(0);
-              load(list.get(0));
-              toast("已导入 " + list.size() + " 套样式");
-            };
-          }
-          return () -> {
-            Sheet s = new Sheet("导入 " + list.size() + " 套样式");
-            note(s.body, "会保留同名作品，并移除原来的网址和应用绑定。私人备份中的素材也会导入。桌面天气跟随小米天气。");
-            for (int i = 0; i < Math.min(5, list.size()); i++) {
-              Design q = list.get(i);
-              note(s.body, q.name + "   " + q.layers.size() + " 层");
-              Data v = new Data(this, q, System.currentTimeMillis());
-              v.sampleWeather = "晴 23°";
-              ImageView iv = add(s.body, new ImageView(this), F, 98);
-              shape(iv, GRAY, 14);
-              iv.setImageBitmap(
-                  Art.image(this, q, v, true, 440, Math.round(440 * q.height / q.width), false));
-            }
-            s.action("导入到我的样式", () -> importZip(uri, true));
-            s.show();
-          };
-        });
+  private void importZip(Uri uri) {
+    // A document provider can change the file or only grant a single read.
+    IO.execute(() -> {
+      File snapshot = null;
+      try {
+        snapshot = PendingZip.temporaryFile(this, "imports");
+        try (InputStream in = open(uri)) {
+          Archive.snapshot(in, snapshot);
+        }
+        List<Design> list;
+        try (InputStream in = new FileInputStream(snapshot)) {
+          list = Archive.read(this, in, false);
+        }
+        File ready = snapshot;
+        runOnUiThread(() -> confirmImport(ready, list));
+      } catch (Exception | OutOfMemoryError ex) {
+        if (snapshot != null) snapshot.delete();
+        fileError(ex);
+      }
+    });
+  }
+
+  private void confirmImport(File snapshot, List<Design> list) {
+    if (isDestroyed() || isFinishing()) {
+      snapshot.delete();
+      return;
+    }
+    if (importSheet != null) importSheet.dismiss();
+    Sheet s = new Sheet("导入 " + list.size() + " 套样式");
+    importSheet = s;
+    s.dialog.setOnDismissListener(ignored -> {
+      if (importSheet == s) importSheet = null;
+      snapshot.delete();
+    });
+    note(s.body, "会保留同名作品，并移除原来的网址和应用绑定。私人备份中的素材也会导入。桌面天气跟随小米天气。");
+    for (int i = 0; i < Math.min(5, list.size()); i++) {
+      Design q = list.get(i);
+      note(s.body, q.name + "   " + q.layers.size() + " 层");
+      Data v = new Data(this, q, System.currentTimeMillis());
+      v.sampleWeather = SampleWeather.DEFAULT;
+      ImageView iv = add(s.body, new ImageView(this), F, 98);
+      shape(iv, GRAY, 14);
+      iv.setImageBitmap(Art.image(this, q, v, true, 440, Math.round(440 * q.height / q.width), false));
+    }
+    add(s.wrapper, button("导入到我的样式", true, () -> {
+      if (importSheet != s || !s.dialog.isShowing()) return;
+      importSheet = null;
+      s.dialog.setOnDismissListener(null);
+      s.dismiss();
+      task(() -> {
+        List<Design> saved;
+        try {
+          saved = Archive.importStyles(this, snapshot);
+        } finally {
+          snapshot.delete();
+        }
+        return () -> {
+          filter = "我的";
+          query = "";
+          loadDesign(saved.get(0));
+          go(0);
+          toast("已导入 " + saved.size() + " 套样式");
+        };
+      });
+    }), F, 46, 0, 10, 0);
+    s.show();
   }
 
 }

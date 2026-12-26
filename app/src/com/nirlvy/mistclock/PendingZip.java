@@ -6,7 +6,7 @@ import android.os.Bundle;
 import java.io.*;
 import java.util.List;
 
-/** A picker result can only consume the exact file prepared for that request. */
+/** Private snapshots keep picker results and confirmations tied to the selected archive. */
 final class PendingZip {
   private final File file;
   final int count;
@@ -18,8 +18,8 @@ final class PendingZip {
     this.length = length;
   }
 
-  static PendingZip prepare(Context context, List<Design> designs, boolean backup) throws IOException {
-    File dir = new File(context.getCacheDir(), "exports");
+  static File temporaryFile(Context context, String directory) throws IOException {
+    File dir = new File(context.getCacheDir(), directory);
     if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("无法准备临时文件");
     File[] files = dir.listFiles();
     long old = System.currentTimeMillis() - 86400000L;
@@ -28,6 +28,11 @@ final class PendingZip {
         if (f.getName().endsWith(".zip") && f.lastModified() < old) f.delete();
     File f = new File(dir, Design.uuid() + ".zip");
     if (!f.createNewFile()) throw new IOException("无法创建临时文件");
+    return f;
+  }
+
+  static PendingZip prepare(Context context, List<Design> designs, boolean backup) throws IOException {
+    File f = temporaryFile(context, "exports");
     boolean ready = false;
     try {
       try (OutputStream out = new FileOutputStream(f)) {

@@ -213,7 +213,7 @@ final class ThemeWriter {
       }
       layout.append("</Group>\n");
       String command=action(l);
-      if(command!=null)buttons.add(f,art,l,d.desktopZoom/100f,command,when);
+      if(command!=null)buttons.add(f,art,l,d.desktopZoom/100f,command,when,zone);
     }
     if(serial==start) throw new IOException("请至少保留一个可见图层");
     buttons.appendTo(layout);
